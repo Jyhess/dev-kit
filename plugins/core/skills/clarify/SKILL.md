@@ -43,7 +43,7 @@ At every round, before writing the questions, check the new answers against:
 - **the written sources**: docs, wiki, specs, tickets, `AGENTS.md` / `CLAUDE.md`, decision history;
 - **the code**: an assumed behaviour that the code does not have, an existing mechanism that already does it differently;
 - **the vocabulary**: one word for two notions, two words for one notion, a word used elsewhere with another meaning; when the project has a glossary named in the "Vocabulary" section of `AGENTS.md` or `CLAUDE.md`, every domain term missing from it and every forbidden synonym it lists;
-- **the numbers**: budgets, thresholds, sizes or durations that do not add up (a 2-day task inside a 1-day budget, a limit lower than the expected volume).
+- **the numbers**: estimates, thresholds, sizes or durations that do not add up (sub-tickets whose sum is well above the parent's first estimate, a ticket above the split threshold, a limit lower than the expected volume).
 
 Each inconsistency goes in the "Incohérences" block at the top of the next round, with both sources and a proposed resolution. It blocks its level's gate until the user settles it. Never resolve one silently, even when the answer seems obvious.
 
@@ -69,18 +69,26 @@ Each inconsistency goes in the "Incohérences" block at the top of the next roun
 
 ## Level contents
 
-**Goal** — the problem and for whom; the measure and threshold that prove success; what happens if we do not do it and the minimal version that would suffice; what is explicitly out of scope; the time budget.
-Gate: a goal in two or three sentences, at least one measurable success criterion, an out of scope and a budget.
+**Goal** — the problem and for whom; the measure and threshold that prove success; what happens if we do not do it and the minimal version that would suffice; what is explicitly out of scope; the first estimate (see [Estimates](#estimates)).
+Gate: a goal in two or three sentences, at least one measurable success criterion, an out of scope and, when the project estimates, a first estimate.
 
-**Business** — what the user sees, does and feels, starting from a concrete situation; nominal cases, then edge cases (extreme values, concurrency, network, invalid input), then failure cases; values and tolerances; what can only be judged by hand, and by whom; what belongs to another ticket or step.
+**Business** — what the user sees, does and feels, starting from a concrete situation; nominal cases, then edge cases (extreme values, concurrency, network, invalid input), then failure cases; values and tolerances; what can only be judged by hand, and by whom; what belongs to another ticket or step, each part re-estimated.
 Gate: each expected behaviour is a "Étant donné / quand / alors" criterion with verifiable values, or is marked `[manuel]`.
 
 **Implementation** — what already exists and is reused, where the code goes, what is forbidden by the architecture; technical decisions (alternatives, criterion, choice); unknowns that prevent estimating, each turned into an investigation; one test per automatable business criterion, in the lowest layer that can check it, and the first test that must fail; what must stay out of slow dependencies (engine, UI, database, network); performance if it matters; the split into tickets (one ticket = one PR) with estimates and dependencies.
-Gate: each automatable business criterion has its planned test, each ticket has its type, estimate and dependencies, and the architecture changes are approved.
+Gate: each automatable business criterion has its planned test, each ticket has its type, its estimate when the project estimates, and its dependencies, and the architecture changes are approved.
 
 **Architecture changes** — a new component, a changed responsibility, a new dependency or interface between components, or a changed architecture rule. The level's summary lists them in a "Changements d'architecture" block, and one question asks the user to approve them; for each, propose where it goes in the project's architecture documentation. With none, the summary says so in one line and no question is asked. Approved changes go into the ticket. On a refusal, stop clarifying and discuss that architecture point with the user until they restart clarify.
 
 Adapt the depth to the subject: a whole project or step goes through the three levels; a ticket mostly checks its link to the goal at level 1, then levels 2 and 3; a free idea stops at level 1 if it is postponed.
+
+## Estimates
+
+The project's tracking skill gives the scale, the reference tickets and the split threshold (Linear: complexity points 1, 2, 3, 5, 8 by comparison, split above 5). Never ask for a budget in days.
+
+- **Goal**: a first high-level estimate of the whole subject, by comparison with the reference tickets.
+- **Business and Implementation**: refine it as the subject splits; a part above the threshold is split again and each part estimated, down to tickets within the threshold.
+- **Tracking without points** (GitHub issues, for small projects): no estimate and no budget; the split follows only one ticket = one PR.
 
 ## Writing the result
 
