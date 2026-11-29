@@ -57,10 +57,10 @@ the crates named on the `' exclude:` header line. The diagram declares each one 
 `[name]`, `[name] <<restricted>>` for a crate that may depend directly only on the
 external crates drawn, declared as `[name] <<external>>`; an arrow `[a] --> [b]` (any
 PlantUML arrow: `->`, `..>`, `-up->`) allows a dependency. Normal and build dependencies
-count, dev ones do not; an arrow drawn but unused passes. The check fails when a crate
+count, dev ones do not. The check fails when a crate
 is not declared, a declared crate does not exist, a dependency between crates or an
-external dependency of a restricted crate is not drawn, or an arrow names an undeclared
-component. Other PlantUML forms (`component x`, `as` aliases) are not read: a crate
+external dependency of a restricted crate is not drawn, an arrow from a crate is no dependency of it,
+or an arrow names an undeclared component. Other PlantUML forms (`component x`, `as` aliases) are not read: a crate
 declared that way is reported as not declared. `--write` rewrites the components and arrows from the code, keeping the
 header, the restricted crates and the other lines of the diagram.
 
@@ -183,6 +183,7 @@ class Kind(enum.Enum):
     NO_STARTUML = "no @startuml line in the diagram"
     CYCLE = "cycle between components"
     STALE_CYCLE = "allowed cycle not found"
+    UNUSED_DEPENDENCY = "allowed dependency not found in the code"
     SLOW_IN_TEST = "test uses a slow dependency its component does not use"
     TEST_AT_ROOT = "test file at the root of the test folder: move it to the folder of the component it tests"
 
@@ -525,6 +526,10 @@ def python_problems(repo: Path) -> list[Problem]:
     text = (repo / IMPORTLINTER).read_text(encoding="utf-8")
     found += cycle_problems({name: imports - {name} for name, imports in allowed.items()}, header_cycles(text),
                             IMPORTLINTER)
+    used = dependencies(repo, roots)
+    found += [Problem(Kind.UNUSED_DEPENDENCY, f"{name} -> {other}", IMPORTLINTER)
+              for name, imports in sorted(allowed.items()) if name in in_code
+              for other in sorted(imports - {name}) if other in in_code and other not in used.get(name, set())]
     return found + python_test_problems(repo, roots, packages, in_code, header_slow(text))
 
 
@@ -855,6 +860,9 @@ def rust_problems(repo: Path, metadata: dict | ToolFailure | None = None) -> lis
                       for dep in crate.externals if (name, dep) not in allowed]
     found += [Problem(Kind.UNKNOWN_ARROW, f"{source} -> {target}", DIAGRAM)
               for source, target in workspace.diagram.arrows if source not in components or target not in components]
+    found += [Problem(Kind.UNUSED_DEPENDENCY, f"{source} -> {target}", DIAGRAM)
+              for source, target in workspace.diagram.arrows if source in crates and target in components
+              and target not in crates[source].crates and target not in crates[source].externals]
     found += cycle_problems(arrow_edges(workspace.diagram.arrows), header_cycles(workspace.text), DIAGRAM)
     return found + rust_test_problems(crates, {name for name, s in components.items() if s == SLOW_CRATE})
 
@@ -1093,8 +1101,13 @@ def js_problems(repo: Path, cruise: Cruise | ToolFailure | None = None) -> list[
     if isinstance(cruise, ToolFailure):
         return found + [js_failure(cruise)]
     found += unread(sources, cruise)
+    imports = component_imports(cruise, architecture)
+    used = {(source_component, target_component) for _, _, source_component, target_component in imports}
+    found += [Problem(Kind.UNUSED_DEPENDENCY, f"{name} -> {other}", ARCHITECTURE_JSON)
+              for name, allowed in declared.items() if name in in_code
+              for other in allowed if other in in_code and other != name and (name, other) not in used]
     found += [Problem(Kind.IMPORT_NOT_ALLOWED, f"{source_component} -> {target_component} ({target})", source)
-              for source, target, source_component, target_component in component_imports(cruise, architecture)
+              for source, target, source_component, target_component in imports
               if source_component in declared and target_component in declared
               and target_component not in declared[source_component]]
     return found + js_test_problems(repo, architecture, sources, cruise)

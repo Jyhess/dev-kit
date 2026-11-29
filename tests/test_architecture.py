@@ -608,9 +608,10 @@ class RustTest(unittest.TestCase):
         self.assertEqual(self.problems(),
                          [Problem(Kind.UNDRAWN_DEPENDENCY, "domain -> app", "crates/domain/Cargo.toml")])
 
-    def test_arrow_drawn_but_unused_passes(self):
+    def test_arrow_drawn_but_unused_fails(self):
         self.allowed("[app] ..> [glam]")
-        self.assertEqual(self.problems(), [])
+        self.assertEqual(self.problems(),
+                         [Problem(Kind.UNUSED_DEPENDENCY, "app -> glam", "docs/architecture.puml")])
 
     def test_undeclared_crate_and_component_without_crate_fail(self):
         self.crates["stock"] = []
@@ -921,8 +922,8 @@ class CycleTest(unittest.TestCase):
                 self.assertEqual(architecture.problems(self.repo), [])
 
     def test_python_allowed_contracts(self):
-        for name in ("orders", "billing"):
-            self.write(f"shop/{name}.py", "")
+        self.write("shop/orders.py", "from shop import billing\n")
+        self.write("shop/billing.py", "from shop import orders\n")
         self.write("shop/__init__.py", "")
         contracts = ("[importlinter]\nroot_package = shop\n"
                      "[importlinter:contract:__init__]\nname = shop\ntype = allowed\ncomponent = shop\n"
@@ -938,8 +939,9 @@ class CycleTest(unittest.TestCase):
 
     def test_rust_diagram_arrows(self):
         metadata = {"workspace_root": str(self.repo), "packages": [
-            {"name": name, "id": name, "manifest_path": str(self.repo / name / "Cargo.toml"), "dependencies": []}
-            for name in ("app", "domain")], "workspace_members": ["app", "domain"]}
+            {"name": name, "id": name, "manifest_path": str(self.repo / name / "Cargo.toml"),
+             "dependencies": [{"name": other, "kind": NORMAL}]}
+            for name, other in (("app", "domain"), ("domain", "app"))], "workspace_members": ["app", "domain"]}
         diagram = "@startuml\n[app]\n[domain]\n[app] --> [domain]\n[domain] ..> [app]\n@enduml\n"
         self.write("docs/architecture.puml", RS_HEADER + diagram)
         self.assertEqual(architecture.rust_problems(self.repo, metadata),
@@ -953,7 +955,8 @@ class CycleTest(unittest.TestCase):
         self.write("src/a/x.ts", "")
         self.write("src/b/y.ts", "")
         content = {"stack": "js", "roots": ["src"], "components": {"src/a": ["src/b"], "src/b": ["src/a"]}}
-        cruise = architecture.Cruise(frozenset({"src/a/x.ts", "src/b/y.ts"}), ())
+        cruise = architecture.Cruise(frozenset({"src/a/x.ts", "src/b/y.ts"}),
+                                     (("src/a/x.ts", "src/b/y.ts"), ("src/b/y.ts", "src/a/x.ts")))
         self.write("docs/architecture.json", json.dumps(content))
         self.assertEqual(architecture.js_problems(self.repo, cruise),
                          [Problem(Kind.CYCLE, "src/a -> src/b -> src/a", "docs/architecture.json")])
@@ -961,6 +964,45 @@ class CycleTest(unittest.TestCase):
         self.assertEqual(architecture.js_problems(self.repo, cruise), [])
         self.write("docs/architecture.json", json.dumps({**content, "allowed_cycles": ["src/b src/a"]}))
         self.assertEqual([p.kind for p in architecture.js_problems(self.repo, cruise)], [Kind.INVALID_FILE])
+
+
+class UnusedDependencyTest(unittest.TestCase):
+    """An allowed dependency the code no longer uses fails, as an admitted cycle that no longer exists does."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name)
+
+    def write(self, path, text):
+        file = self.repo / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+
+    def test_python_contract_allowing_a_component_not_imported_fails(self):
+        self.write("shop/__init__.py", "")
+        self.write("shop/orders.py", "from shop import billing\n")
+        self.write("shop/billing.py", "")
+        self.write("shop/stock.py", "")
+        contracts = ("[importlinter]\nroot_package = shop\n"
+                     "[importlinter:contract:__init__]\nname = shop\ntype = allowed\ncomponent = shop\n"
+                     "[importlinter:contract:orders]\nname = o\ntype = allowed\ncomponent = shop.orders\n"
+                     "allowed =\n    shop.billing\n    shop.stock\n"
+                     "[importlinter:contract:billing]\nname = b\ntype = allowed\ncomponent = shop.billing\n"
+                     "[importlinter:contract:stock]\nname = s\ntype = allowed\ncomponent = shop.stock\n")
+        self.write(".importlinter", PY_HEADER + contracts)
+        self.assertEqual(architecture.problems(self.repo),
+                         [Problem(Kind.UNUSED_DEPENDENCY, "shop.orders -> shop.stock", ".importlinter")])
+
+    def test_js_component_allowing_one_not_imported_fails(self):
+        for path in ("src/a/x.ts", "src/b/y.ts", "src/c/z.ts"):
+            self.write(path, "")
+        self.write("docs/architecture.json", json.dumps(
+            {"stack": "js", "roots": ["src"], "components": {"src/a": ["src/b", "src/c"], "src/b": [], "src/c": []}}))
+        cruise = architecture.Cruise(frozenset({"src/a/x.ts", "src/b/y.ts", "src/c/z.ts"}),
+                                     (("src/a/x.ts", "src/b/y.ts"),))
+        self.assertEqual(architecture.js_problems(self.repo, cruise),
+                         [Problem(Kind.UNUSED_DEPENDENCY, "src/a -> src/c", "docs/architecture.json")])
 
 
 if __name__ == "__main__":
