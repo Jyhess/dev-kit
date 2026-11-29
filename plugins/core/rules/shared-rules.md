@@ -15,6 +15,7 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 ## Writing
 
 - Write what is needed to act, nothing else: no history (git keeps it), no paraphrase of the code, no copy of a ticket and no ticket reference (`#<n>`, `ABC-<n>`, an issue URL; the commit or PR links the ticket); a decision is its choice and its reason in one line.
+- An architecture document holds the components' responsibilities, the rules and their reasons; the flows go to design documents, and a class is named only where a rule applies to it.
 
 ## Context
 
