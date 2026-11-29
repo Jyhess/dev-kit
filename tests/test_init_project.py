@@ -701,7 +701,7 @@ class InitProjectTest(unittest.TestCase):
                 self.apply({**ANSWERS, "architecture": self.dotnet_project(package)})
                 test = self.read("Shop.Tests/ArchitectureTest.cs")
                 self.assertIn(using, test)
-                self.assertEqual(test.count(f"    {test_attribute}\n    public void"), 3)
+                self.assertEqual(test.count(f"    {test_attribute}\n    public void"), 8)
                 if class_attribute:
                     self.assertIn(f"{class_attribute}\npublic class ArchitectureTest", test)
                 else:

@@ -101,6 +101,34 @@ class DotnetTemplateTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Acme.Shop.Orders.Order does depend on Acme.Shop.Billing.Invoice", result.stdout)
 
+    def test_an_unused_arrow_and_a_class_cycle_not_frozen_fail(self):
+        """Order and Line form a cycle before the rules are adopted: it is frozen; Invoice and Payment's comes after."""
+        self.write("Shop/Orders/Order.cs", "namespace Acme.Shop.Orders;\n\npublic class Order\n{\n"
+                                           "    public decimal Total { get; } = 1m;\n    public Line NewLine() => new();\n}\n")
+        self.write("Shop/Orders/Line.cs", "namespace Acme.Shop.Orders;\n\npublic class Line\n{\n"
+                                          "    public Order NewOrder() => new();\n}\n")
+        self.check(sys.executable, str(SCRIPT), "--write", ".")
+        self.check("dotnet", "test", "Shop.Tests", env={"ARCHITECTURE_DIAGRAM": "write"})
+        frozen = (self.repo / "docs/architecture/frozen/class_cycles.txt").read_text(encoding="utf-8")
+        self.assertIn("Acme.Shop.Orders.Line --> Acme.Shop.Orders.Order\n", frozen)
+        self.check("dotnet", "test", "Shop.Tests")
+        diagram = self.repo / "docs/architecture.puml"
+        drawn = diagram.read_text(encoding="utf-8")
+        diagram.write_text(drawn.replace("@enduml", "[Acme.Shop.Orders] --> [Acme.Shop]\n@enduml"), encoding="utf-8")
+        result = self.run_command("dotnet", "test", "Shop.Tests")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("the code no longer uses, to remove:\n[Acme.Shop.Orders] --> [Acme.Shop]", result.stdout)
+        diagram.write_text(drawn, encoding="utf-8")
+        self.write("Shop/Billing/Payment.cs", "namespace Acme.Shop.Billing;\n\npublic class Payment\n{\n"
+                                              "    public Invoice NewInvoice() => new();\n}\n")
+        self.write("Shop/Billing/Invoice.cs", "namespace Acme.Shop.Billing;\n\npublic class Invoice\n{\n"
+                                              "    public Acme.Shop.Orders.Order Order { get; } = new();\n"
+                                              "    public Payment NewPayment() => new();\n}\n")
+        result = self.run_command("dotnet", "test", "Shop.Tests")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("New violations, to fix (never add them to the file):\n  Acme.Shop.Billing.Invoice --> "
+                      "Acme.Shop.Billing.Payment", result.stdout)
+
     def test_tests_mirror_the_components_and_use_only_their_slow_dependencies(self):
         """System.Net.Http stands for a slow dependency: Acme.Shop.Net uses it, Acme.Shop.Orders does not."""
         self.write("Shop/Net/Gateway.cs", "namespace Acme.Shop.Net;\n\npublic class Gateway\n{\n"

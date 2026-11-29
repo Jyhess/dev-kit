@@ -983,6 +983,10 @@ def after_apply(steps: list[str]) -> str:
 SLOW_LINE = "' slow:"
 SLOW_STEP = ("list with the user the slow dependencies (engine, UI framework, database, network) on the `slow` line "
              "of the architecture file")
+MODEL_LINE = "' model:"
+DISPLAY_LINE = "' display:"
+MODEL_STEP = ("list with the user the model components and the display components on the `model` and `display` lines "
+              "of the architecture file")
 
 
 def diagram_header(answers: dict, architecture: DotnetArchitecture) -> str:
@@ -994,6 +998,10 @@ def diagram_header(answers: dict, architecture: DotnetArchitecture) -> str:
             f"' Tests: in {architecture.namespace}.<component>; a test uses only the slow dependencies its component "
             "uses.\n"
             f"{SLOW_LINE}\n"
+            "' The types of the model components never depend on those of the display components (violations of "
+            "existing code frozen in docs/architecture/frozen/).\n"
+            f"{MODEL_LINE}\n"
+            f"{DISPLAY_LINE}\n"
             f"' root: {architecture.root}\n"
             f"' exclude: {' '.join(architecture.exclude)}\n")
 
@@ -1013,8 +1021,10 @@ def plan_dotnet(target: Path, answers: dict, architecture: DotnetArchitecture) -
         changes.append(Change(f"create {architecture.test}", write(target / architecture.test, test)))
     steps = ([] if architecture.has_package else [f"dotnet add {architecture.project} package {ARCHUNIT_PACKAGE}"]) + [
         f"python3 {ARCHITECTURE_SCRIPT} --write (writes the components of {DIAGRAM} from the namespaces)",
-        f"ARCHITECTURE_DIAGRAM=write dotnet test {architecture.project} (writes the arrows from the compiled code)",
-        SLOW_STEP, "dotnet test and the verification must pass; show the diagram to the user"]
+        SLOW_STEP, MODEL_STEP,
+        f"ARCHITECTURE_DIAGRAM=write dotnet test {architecture.project} (writes the arrows from the compiled code and "
+        "freezes the violations of today in docs/architecture/frozen/)",
+        "dotnet test and the verification must pass; show the diagram to the user"]
     notes.append(after_apply(steps))
     return changes, notes
 
