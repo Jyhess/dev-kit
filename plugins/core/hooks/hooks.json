@@ -1,5 +1,5 @@
 {
-  "description": "Fast-forward the local dev-kit clone at session start; inject the shared rules, the domain vocabulary rules and glossary index; warn when the context grows past 400k, then 500k tokens, or on a costly resume",
+  "description": "Fast-forward the local dev-kit clone at session start; inject the shared rules, the domain vocabulary rules and glossary index; warn when the context grows past 400k, then 500k tokens, or on a costly resume; tell the agent when an edit writes an excuse for a shortcut",
   "hooks": {
     "SessionStart": [
       {
@@ -50,6 +50,16 @@
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/shortcut_excuse.py\"",
+            "timeout": 10
+          }
+        ]
+      },
       {
         "matcher": "*",
         "hooks": [
