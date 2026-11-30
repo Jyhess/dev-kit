@@ -1,0 +1,221 @@
+"""Tests of scripts/ticket_measures.py with fake transcripts, a fake GitHub and small git repositories."""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import ticket_measures as tm  # noqa: E402
+
+BRANCH = "33-ticket-measures"
+
+
+def usage(output):
+    return {"input_tokens": 0, "output_tokens": output, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+
+
+def assistant(msg_id, output=100, content=None):
+    return {"type": "assistant", "gitBranch": BRANCH, "timestamp": "2026-11-30T10:00:00Z",
+            "message": {"id": msg_id, "model": "claude-opus-5-5", "usage": usage(output), "content": content or []}}
+
+
+def user(content, kind="human", **extra):
+    return {"type": "user", "gitBranch": BRANCH, "origin": {"kind": kind} if kind else None,
+            "message": {"role": "user", "content": content}, **extra}
+
+
+def transcript():
+    """Started by a pilot session, one question answered, two messages of the user, noise that is not the user."""
+    return [
+        user("Task: implement 33", kind=None),
+        assistant("m1", content=[{"type": "tool_use", "id": "q1", "name": "AskUserQuestion", "input": {}},
+                                 {"type": "tool_use", "id": "r1", "name": "Read", "input": {}}]),
+        user([{"type": "tool_result", "tool_use_id": "q1", "content": "Pre-push"}], kind=None),
+        user([{"type": "tool_result", "tool_use_id": "r1", "content": "file"}], kind=None),
+        user("<system-reminder>Linked sessions</system-reminder>\n"),
+        user("<system-reminder>x</system-reminder>Réponses : 1. Journal"),
+        user("<task-notification>done</task-notification>", kind="task-notification"),
+        user("caveat", isMeta=True),
+        assistant("m2", output=200),
+        user("Oui, pousse"),
+    ]
+
+
+def write_jsonl(path: Path, records) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in records) + "not json\n", encoding="utf-8")
+    return path
+
+
+def pr(number, branch=BRANCH, merged="2026-11-30T12:00:00Z", closing=33):
+    return {"number": number, "title": f"PR {number}", "headRefName": branch, "createdAt": "2026-11-30T09:00:00Z",
+            "mergedAt": merged, "mergeCommit": None,
+            "closingIssuesReferences": [{"number": closing}] if closing else []}
+
+
+class FakeGitHub:
+    def __init__(self, prs, issues=()):
+        self.prs, self.issues = prs, list(issues)
+
+    def merged_prs(self, limit):
+        return self.prs[:limit]
+
+    def reviews(self, number):
+        return [{"state": "COMMENTED"}, {"state": "CHANGES_REQUESTED"}, {"state": "PENDING"}]
+
+    def timeline(self, number):
+        return [{"event": "committed", "committer": {"date": "2026-11-30T08:00:00Z"}},
+                {"event": "committed", "committer": {"date": "2026-11-30T10:00:00Z"}},
+                {"event": "head_ref_force_pushed"}, {"event": "reviewed"}]
+
+    def issues_citing(self, ticket, since):
+        return self.issues
+
+
+def issue(body, created="2026-12-01T00:00:00Z", labels=()):
+    return {"body": body, "createdAt": created, "labels": [{"name": n} for n in labels]}
+
+
+class SessionsTest(unittest.TestCase):
+    def test_interventions_are_the_users_messages_and_answers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            facts = tm.facts_of(write_jsonl(Path(tmp) / "p" / "s.jsonl", transcript()))
+        self.assertEqual(facts.branches, {BRANCH})
+        # The answer to the question, "Réponses : …" and "Oui, pousse"; not the pilot's task, a tool result,
+        # a reminder alone, a notification nor a meta message.
+        self.assertEqual(facts.interventions, 3)
+
+
+class UpdateTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.sessions = self.tmp / "projects"
+        write_jsonl(self.sessions / "p" / "a.jsonl", transcript())
+        other = [dict(r, gitBranch="34-other") for r in transcript()]
+        write_jsonl(self.sessions / "p" / "b.jsonl", other)
+        self.history = self.tmp / "measures" / "dev-kit" / "tickets.jsonl"
+        write_jsonl(self.history.parent / "tests-win.jsonl", [
+            {"branch": BRANCH, "at": "2026-11-30T10:00:00", "exit": 0, "cpu_s": 12.0},
+            {"branch": BRANCH, "at": "2026-11-30T11:00:00", "exit": 0, "cpu_s": 14.0},
+            {"branch": BRANCH, "at": "2026-11-30T11:30:00", "exit": 1, "cpu_s": 3.0},
+            {"branch": "34-other", "at": "2026-11-30T12:00:00", "exit": 0, "cpu_s": 99.0}])
+        self.today = datetime(2026, 12, 2, tzinfo=timezone.utc)
+
+    def update(self, github, points=None):
+        return tm.update(self.history, github, self.tmp, self.sessions, points or {}, 50, self.today)
+
+    def test_a_merged_pr_gets_the_measures_of_its_own_sessions_and_runs(self):
+        bugs = [issue("Fixes after #33\n## Steps to reproduce\n1."), issue("See #33", labels=["bug"]),
+                issue("#33\n## Steps to reproduce", created="2026-11-29T00:00:00Z"),  # before the merge
+                issue("#330\n## Steps to reproduce"), issue("#33, an idea")]
+        [row] = self.update(FakeGitHub([pr(40)], bugs), {"33": 2})
+        self.assertEqual(row["ticket"], "33")
+        self.assertEqual(row["sessions"], 1)
+        self.assertEqual(row["quota_units"], 1500)  # 300 output tokens at weight 5
+        self.assertEqual(row["quota_units_per_point"], 750)
+        self.assertEqual(row["user_interventions"], 3)
+        self.assertEqual(row["review_rounds"], 2)
+        self.assertEqual(row["pushes_after_open"], 2)
+        self.assertEqual(row["bugs_after_merge"], 2)
+        self.assertEqual(row["tests_cpu_s"], 14.0)
+
+    def test_without_session_nothing_is_measured_from_transcripts(self):
+        [row] = self.update(FakeGitHub([pr(41, branch="99-elsewhere", closing=None)]))
+        self.assertEqual(row["ticket"], "99")
+        self.assertIsNone(row["sessions"])
+        self.assertIsNone(row["quota_units"])
+        self.assertIsNone(row["user_interventions"])
+        self.assertIsNone(row["tests_cpu_s"])
+
+    def test_a_second_update_adds_nothing_and_refreshes_recent_bugs_and_points(self):
+        self.update(FakeGitHub([pr(40), pr(39, closing=32, merged="2026-10-01T00:00:00Z")]))
+        late_bug = issue("#33 #32\n## Steps to reproduce")
+        added = self.update(FakeGitHub([pr(40), pr(39, closing=32, merged="2026-10-01T00:00:00Z")], [late_bug]),
+                            {"33": 3})
+        self.assertEqual(added, [])
+        rows = tm.read_rows(self.history)
+        self.assertEqual([r["pr"] for r in rows], [39, 40])
+        self.assertEqual(rows[0]["bugs_after_merge"], 0)  # merged before the refresh window
+        self.assertEqual(rows[1]["bugs_after_merge"], 1)
+        self.assertEqual(rows[1]["quota_units_per_point"], 500)
+
+
+class TicketTest(unittest.TestCase):
+    def test_ticket_from_closing_issue_branch_or_pr(self):
+        self.assertEqual(tm.ticket_of(pr(1, branch="x", closing=12)), "12")
+        self.assertEqual(tm.ticket_of(pr(1, branch="claude/33-measures-59e9c0", closing=None)), "33")
+        self.assertEqual(tm.ticket_of(pr(1, branch="kat-290-login", closing=None)), "KAT-290")
+        self.assertEqual(tm.ticket_of(pr(7, branch="architecture-rules", closing=None)), "PR7")
+
+
+class SpreadTest(unittest.TestCase):
+    def rows(self, values, name="quota_units"):
+        return [{"ticket": str(i), "pr": i, "merged": f"2026-11-{i + 1:02d}", name: v} for i, v in enumerate(values)]
+
+    def test_no_flag_below_the_minimum_history(self):
+        rows = self.rows([10, 11, 12, 10, 500])
+        self.assertEqual(tm.flags(rows, 4), {})
+
+    def test_a_value_outside_median_plus_minus_three_mads_is_flagged_inside_is_not(self):
+        rows = self.rows([100, 110, 90, 105, 95, 100, 130, 200])
+        self.assertEqual(tm.flags(rows, 6), {})  # median 100, MAD 5 floored at 10: [70, 130]
+        flagged = tm.flags(rows, 7)["quota_units"]
+        self.assertEqual((flagged["median"], flagged["high"]), (100, 130))
+
+    def test_a_constant_history_flags_no_small_change(self):
+        rows = self.rows([576] * 6 + [579], name="tests")
+        self.assertEqual(tm.flags(rows, 6), {})
+        rows = self.rows([0] * 6 + [1], name="bugs_after_merge")
+        self.assertIn("bugs_after_merge", tm.flags(rows, 6))
+
+    def test_only_the_window_of_previous_tickets_counts(self):
+        rows = self.rows([1000] * 30 + [100] * tm.SPREAD_WINDOW + [1000])
+        self.assertIn("quota_units", tm.flags(rows, len(rows) - 1))
+
+    def test_tests_are_flagged_as_an_indicator(self):
+        rows = self.rows([10.0] * 6 + [40.0], name="tests_cpu_s")
+        self.assertTrue(tm.flags(rows, 6)["tests_cpu_s"]["indicator"])
+        self.assertIn("indicator", tm.report(rows, 3))
+        self.assertIn("not a target", tm.report(rows, 3))
+
+
+class GitTest(unittest.TestCase):
+    def test_tests_are_counted_per_layer_in_a_commit(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            repo = Path(tmp)
+            files = {"tests/test_a.py": "def test_a():\n    pass\n\n    async def test_b(self):\n",
+                     "tests/domain/test_c.py": "def test_c():\n", "src/Shop.Tests/OrderTest.cs": "[Fact]\n[Theory]\n",
+                     "src/app.py": "def test_not_a_test():\n"}
+            for name, text in files.items():
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
+                (repo / name).write_text(text, encoding="utf-8")
+            git = ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            subprocess.run(git + ["add", "."], check=True)
+            subprocess.run(git + ["commit", "-qm", "c"], check=True)
+            self.assertEqual(tm.count_tests(repo, "HEAD"), {"Shop.Tests": 2, "domain": 1, "tests": 2})
+            self.assertIsNone(tm.count_tests(repo, "0" * 40))
+
+    def test_run_tests_records_the_cpu_time_of_the_process_tree_and_keeps_the_exit_code(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            folder = Path(tmp) / "m"
+            exe = Path(sys.executable).as_posix()
+            code = tm.run_tests(f'"{exe}" -c "sum(range(10**7))"; exit 3', ROOT, folder)
+            [row] = [json.loads(line) for path in folder.glob("tests-*.jsonl")
+                     for line in path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(code, 3)
+        self.assertEqual(row["exit"], 3)
+        self.assertGreater(row["cpu_s"], 0.05)
+        self.assertTrue(row["branch"])
+        self.assertEqual(tm.run_tests("exit 0", ROOT, None), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

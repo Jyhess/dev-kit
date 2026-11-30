@@ -527,9 +527,14 @@ def cmd_note(args):
     cmd_sync(args)
 
 
+def sync_paths(journal) -> list[str]:
+    """The entries, and the ticket measures of scripts/ticket_measures.py once there are some."""
+    return ["journal"] + (["measures"] if (Path(journal) / "measures").is_dir() else [])
+
+
 def cmd_sync(args):
     cfg = config()
-    if commit_and_push(cfg["journal"], ["journal"], f"Journal {cfg['machine']} {now():%Y-%m-%d %H:%M}"):
+    if commit_and_push(cfg["journal"], sync_paths(cfg["journal"]), f"Journal {cfg['machine']} {now():%Y-%m-%d %H:%M}"):
         print("Journal poussé.")
     else:
         print("Rien à synchroniser.")

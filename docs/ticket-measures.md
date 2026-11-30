@@ -1,0 +1,47 @@
+# Ticket measures
+
+What each merged ticket cost and how it went, measured from its own sessions and pull request, so that the weekly review can judge the architecture and the AI's efficiency without the user watching each ticket.
+
+```
+python3 scripts/ticket_measures.py update [--points 33=3 ...]   # add the merged PRs missing from the history
+python3 scripts/ticket_measures.py report [--last 10] [--json]  # measures, usual spread, values outside it
+```
+
+Run from the project's clone (or one of its worktrees), on the machine that ran the ticket's sessions.
+
+## Why not the journal's hours
+
+Several sessions run in parallel, and the journal's hours mix them with the user's own thinking time: an hour cannot be split between the tickets it served. Test durations depend on the machine's load. Each measure therefore comes from what belongs to the ticket alone: the transcripts of the sessions that ran on its branch, its pull request, the issues that cite it, and the CPU time (not wall time) of its pre-push runs.
+
+## Measures
+
+| Measure | Source | What it tells |
+|---|---|---|
+| `quota_units` | transcripts of the ticket's sessions, weighted as in [token-usage.md](token-usage.md) | what the ticket cost |
+| `quota_units_per_point` | the same, divided by the points given with `--points` (Linear estimate; none in GitHub-tracked projects) | cost against the expected size: a rising trend hints that the code got harder to change |
+| `user_interventions` | messages the user wrote in those sessions (a reminder alone, a notification, a message from another session excluded) and answers to questions | the user's attention, the key measure of autonomy |
+| `sessions` | transcripts that ran on the branch at least once | hand-overs and restarts |
+| `review_rounds` | submitted reviews of the PR | how much the review had to say |
+| `pushes_after_open` | commits and force pushes after the PR opened (rebases included) | round trips after the work was thought done |
+| `bugs_after_merge` | issues created after the merge that cite the ticket and are bugs (label `bug` or a "Steps to reproduce" section) | quality that the tests and the review missed; refreshed for BUG_REFRESH_DAYS days |
+| `tests_cpu_s` | CPU time of the last passing pre-push verification on the branch | the suite's cost; an indicator, never an alarm alone |
+| `tests`, `tests_per_layer` | test functions per folder under the tests folder, counted in the merge commit | where the tests are written; an indicator |
+
+A ticket whose sessions ran on another machine has no transcript measures: they stay empty rather than zero. Size and coupling are not measured until the architecture checks print them.
+
+## History
+
+`<journal clone>/measures/<project>/`, private and shared between machines, committed by the journal's hourly sync:
+
+- `tickets.jsonl`: one row per merged pull request, sorted by merge date; `update` adds the missing ones and recounts the bugs of the recent ones.
+- `tests-<machine>.jsonl`: one row per pre-push run (branch, commit, exit code, CPU seconds), written by `run-tests`, which the pre-push hook of dev-kit and of the projects it generates goes through; nothing is written without a journal clone, as in CI.
+
+## Usual spread
+
+No measure is a target. The AI never optimises a measure that stays within its usual spread; `report` sets no goal and only says which values are unusual, to be understood:
+
+- usual spread: median ± SPREAD_MADS median absolute deviations of the SPREAD_WINDOW tickets merged before, the deviation counting as at least SPREAD_FLOOR of the median, so that a history of constant values flags no small change;
+- below MIN_HISTORY previous values, nothing is flagged;
+- a flagged test measure is marked as an indicator.
+
+What to do with a value outside its spread (re-measure, diagnose, one attempt, then alert) is a shared rule.
