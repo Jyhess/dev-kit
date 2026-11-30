@@ -7,7 +7,8 @@
 A reference is a GitHub one: `#12`, `owner/repo#12`, or a `github.com/<owner>/<repo>/issues/12`
 or `/pull/12` URL. Not references: a number starting with 0 or followed by `.<digit>` (`#0.1.0`),
 an HTML entity (`&#12;`), a URL fragment (`page#12`, `/#12`). A line containing `TODO` may cite
-an open ticket; the TODO goes when the ticket is resolved.
+an open ticket; the TODO goes when the ticket is resolved. `TICKET_CITATION` adds tracker keys
+(`ABC-12`) for the checks that ask whether a line cites a ticket at all.
 
 Examples are excluded by `.ticket-refs-ignore` at the repository root, one path pattern per line
 (`#` starts a comment): `dir/` for a folder, a pattern with `/` for a path from the root, one

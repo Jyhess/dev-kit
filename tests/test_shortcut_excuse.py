@@ -108,9 +108,9 @@ class AddedLinesTest(unittest.TestCase):
 
 class NewMarkdownTest(unittest.TestCase):
     def test_a_new_markdown_file_outside_the_allowed_places_fires(self):
-        for path in ("NOTES.md", "src/design-notes.md", "plugins/x/PLAN.md"):
+        for path in ("NOTES.md", "src/design-notes.md", "plugins/x/PLAN.md", "notes.txt"):
             with self.subTest(path=path):
-                self.assertEqual(hits(write(f"{CWD}/{path}", "# Notes\n")), [f"{path}: new Markdown file"])
+                self.assertEqual(hits(write(f"{CWD}/{path}", "# Notes\n")), [f"{path}: new doc file"])
 
     def test_a_new_markdown_file_in_an_allowed_place_does_not_fire(self):
         for path in ("docs/x.md", "docs/architecture/decisions.md", "README.md", "src/README.md", "AGENTS.md",
@@ -131,7 +131,7 @@ class NewMarkdownTest(unittest.TestCase):
     def test_windows_paths_are_compared_case_insensitively(self):
         event = write("c:\\Work\\Project\\NOTES.md", "# Notes\n")
         event["cwd"] = "C:\\work\\project"
-        self.assertEqual(hits(event), ["NOTES.md: new Markdown file"])
+        self.assertEqual(hits(event), ["NOTES.md: new doc file"])
 
 
 class MainTest(unittest.TestCase):
