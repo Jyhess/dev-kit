@@ -31,7 +31,8 @@ REFERENCE = re.compile(
     r"https?://github\.com/[\w.-]+/[\w.-]+/(?:issues|pull)/\d+"
     r"|(?<![\w./:-])[\w.-]+/[\w.-]+#[1-9]\d*\b"
     r"|(?<![\w&#/$.-])#[1-9]\d*(?!\w|\.\d)")
-TICKET_CITATION = re.compile(REFERENCE.pattern + r"|\b[A-Z][A-Z0-9]*-[1-9]\d*\b")  # GitHub, or a tracker key `ABC-12`
+TRACKER_KEY = re.compile(r"[A-Z][A-Z0-9]*-[1-9]\d*")  # a Linear ticket `ABC-12`
+TICKET_CITATION = re.compile(REFERENCE.pattern + rf"|\b{TRACKER_KEY.pattern}\b")  # GitHub, or a tracker key
 
 
 def ignore_patterns(project: Path) -> list[str]:
