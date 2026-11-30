@@ -38,9 +38,26 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 - On a click, run it from the task's worktree: `gui` as a background command, whose output you read on failure; `terminal` in a new tab of the Terminal panel; `web` as `terminal`, then open `http://localhost:<port>` in the built-in browser.
 - No launch line: no button; offer to add one.
 
+## Ticket work
+
+No measure is a target: the AI never spends effort on a measure within its usual spread. Reasons: dev-kit's `docs/autonomy.md`.
+
+- Three commits per ticket, an empty one skipped: prepare (restructure without changing behaviour so that the change becomes easy; tests unchanged), implement, clean up (what the implementation revealed). Preparing and cleaning up take about 15 to 20 % of the ticket, an order of size, not measured; an improvement beyond it becomes a ticket of its own.
+- When goals conflict, the first wins:
+  1. No regression reaches the product's users; a test is weakened to go faster only in the user's periodic review, with their agreement.
+  2. The next change stays easy: it touches few components, each with one role and clear names (this keeps an AI cheap in tokens and time).
+  3. Fast test feedback: each test in the lowest layer that can check it.
+  4. Runtime performance, where users feel it.
+  5. The current ticket's cost, bounded by the share above.
+- A measure well outside its usual spread on a PR (spread computed from its history, not a number given by the user):
+  1. Measure again: noise (machine load) needs nothing.
+  2. Diagnose: the feature's normal cost is accepted and written in the PR with its reason; an unknown cause alerts the user.
+  3. One correction attempt, only if it worsens no higher goal and fits the clean-up share.
+  4. Failing that, the PR stops and asks the user, with the diagnosis, what was tried and the options.
+
 ## Git
 
-- One commit per feature, fix or change; commit messages in the language the project's "Communication and languages" section gives for code.
+- One commit per feature, fix or change, a ticket's prepare and clean-up commits apart; commit messages in the language the project's "Communication and languages" section gives for code.
 - Pull requests: once the task's verification passes, push its branch and open the PR as a draft (`gh pr create --draft`) without asking; in the Claude desktop app, turn on the PR's auto-fix (CI, conflicts, review comments), elsewhere say it is off. Only the user marks a PR ready (it may then be merged by itself): never `gh pr ready`. Any other push only when asked.
 - A task's branch starts from the default branch and stays current with it: `git fetch`, then `git rebase --autostash origin/<default branch>`, when starting or resuming the task and before each push or PR (on the default branch: `git pull --rebase --autostash`). Never branch from another task's branch: work that depends on an unmerged branch or PR starts at once from the default branch, without that code and without asking, and is rebased once it is merged.
 - Resolve and show mechanical conflicts (imports, lists, neighbouring lines); on a conflict of substance, `git rebase --abort` and describe it. A pushed branch goes back with `git push --force-with-lease`.

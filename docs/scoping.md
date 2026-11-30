@@ -74,7 +74,7 @@ Budget: none, assumed. Time spent goes into the work journal ([dev-journal.md](d
 | `project-init` needs no project-specific Codex settings | skills are user-level |
 | Existing `CLAUDE.md` sections are kept; `project-init` reports those that may duplicate `AGENTS.md` | never remove project instructions silently |
 | The vocabulary hook reads the glossary path from `AGENTS.md` or a legacy `CLAUDE.md`; Codex reads the glossary at the start of domain tasks | keeps Claude's behaviour and gives the path to Codex |
-| Generic `AGENTS.md` rules (Writing, Context, Provisional values, Known limitations, Git) live only in `plugins/core/rules/shared-rules.md`; a project opts in with a `## Shared rules` section, Claude gets them from a `core` SessionStart hook, Codex reads them through `~/.dev-kit/rules` linked by `install.py`; a project section wins over them; `project-init` removes verbatim copies | a fix reaches every project at its next session, no copy |
+| Generic `AGENTS.md` rules (Writing, Context, Provisional values, Known limitations, Ticket work, Git) live only in `plugins/core/rules/shared-rules.md`; a project opts in with a `## Shared rules` section, Claude gets them from a `core` SessionStart hook, Codex reads them through `~/.dev-kit/rules` linked by `install.py`; a project section wins over them; `project-init` removes verbatim copies | a fix reaches every project at its next session, no copy |
 
 ### Work journal (`dev-journal` plugin)
 
