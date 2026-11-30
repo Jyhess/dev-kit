@@ -16,6 +16,8 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 
 - Write what is needed to act, nothing else: no history (git keeps it), no paraphrase of the code, no copy of a ticket and no ticket reference (`#<n>`, `ABC-<n>`, an issue URL; the commit or PR links the ticket); a decision is its choice and its reason in one line.
 - An architecture document holds the components' responsibilities, the rules and their reasons; the flows go to design documents, and a class is named only where a rule applies to it.
+- A code comment gives only what the code cannot show (an external constraint, a non-obvious reason): never what the code does, its history, or why it is not done better.
+- A Markdown file is created only when the user asks for it or a project rule requires it; a task's notes go in its PR.
 
 ## Context
 
@@ -29,7 +31,9 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 
 ## Known limitations
 
-- Anything deliberately left incomplete or simplified is written where it applies (README, doc, comment, or a TODO, the only line that may cite a ticket, removed when that ticket is resolved) and listed at the end of the task and in the PR; their tickets are created with the user's agreement.
+- The current ticket's cost never justifies a shortcut (hack, workaround, special case, value hard-coded in place of its computation): do the clean version, preparing the code first if needed; a comment, a Markdown file or a TODO never excuses a shortcut.
+- A shortcut stays only when the clean version needs a restructure beyond the clean-up share: it is then a known limitation, with what the clean version needs.
+- A known limitation, or anything else deliberately left incomplete, is written where it applies (README, doc, comment, or a TODO, the only line that may cite a ticket, removed when that ticket is resolved) and listed at the end of the task and in the PR; their tickets are created with the user's agreement.
 
 ## Architecture review
 
@@ -50,7 +54,7 @@ No measure is a target: the AI never spends effort on a measure within its usual
 
 - Three commits per ticket, an empty one skipped: prepare (restructure without changing behaviour so that the change becomes easy; tests unchanged), implement, clean up (what the implementation revealed). Preparing and cleaning up take about 15 to 20 % of the ticket, an order of size, not measured; an improvement beyond it becomes a ticket of its own.
 - When goals conflict, the first wins:
-  1. No regression reaches the product's users; a test is weakened to go faster only in the user's periodic review, with their agreement.
+  1. No regression reaches the product's users; a test is weakened or skipped, or an error swallowed, to go faster or to pass only in the user's periodic review, with their agreement.
   2. The next change stays easy: it touches few components, each with one role and clear names (this keeps an AI cheap in tokens and time).
   3. Fast test feedback: each test in the lowest layer that can check it.
   4. Runtime performance, where users feel it.
