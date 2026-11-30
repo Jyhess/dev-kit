@@ -18,7 +18,7 @@ The caller gives you only:
 Not the author's arguments: you start from a fresh context so that your read is not anchored. Read yourself:
 
 1. the project's `AGENTS.md` (or `CLAUDE.md`), for the architecture files it names: allowed dependencies (`docs/architecture.puml`, `.importlinter`, `docs/architecture.json`), responsibilities and rules (`docs/architecture.md` by default), design principles (`docs/design/`);
-2. the **review questions**: the `## Review questions` section of the architecture document; none or empty, the generic questions below;
+2. the **review questions**: the `## Review questions` section of the architecture document; none or empty, the generic questions below; the shortcuts question is asked in both cases, last;
 3. the **decision log** (`docs/architecture/decisions.md` by default): a past decision is not reopened without a new fact, and a contested one is pointed out when the subject touches it;
 4. the code the subject touches and its neighbours: the callers and the implementations of what it changes (`git diff`, `git log -S`, `grep`).
 
@@ -32,6 +32,7 @@ Run the project's architecture checks when the subject is a diff and they are ch
 4. **One type carrying an arrow**: does a dependency between components exist only for one type or one constant? Then that type belongs elsewhere (a shared component) and the arrow goes.
 5. **Size**: does a file, a type or a component pass the project's limits (its measures, its architecture rules), or grow by more than half of its size, or hold more than one reason to change?
 6. **Anticipated impacts**: what will the next likely change of this feature touch? A change that will need edits in several components, or a new switch on a type, says the split is wrong.
+7. **Shortcuts**: does the subject hold a shortcut, or a comment, TODO or Markdown file excusing one, as the shared rules define them (`~/.dev-kit/rules/shared-rules.md`, "Known limitations")? Each is "to fix", unless the author shows in the dialogue that the clean version is beyond the clean-up share: it is then a known limitation, written where it applies. Weakened tests and swallowed errors are not asked here.
 
 ## Output
 
