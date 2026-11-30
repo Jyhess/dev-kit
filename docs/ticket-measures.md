@@ -22,7 +22,8 @@ Several sessions run in parallel, and the journal's hours mix them with the user
 | `user_interventions` | messages the user wrote in those sessions (a reminder alone, a notification, a message from another session excluded) and answers to questions | the user's attention, the key measure of autonomy |
 | `sessions` | transcripts that ran on the branch at least once | hand-overs and restarts |
 | `review_rounds` | submitted reviews of the PR | how much the review had to say |
-| `pushes_after_open` | commits and force pushes after the PR opened (rebases included) | round trips after the work was thought done |
+| `fix_pushes` | commits written after the PR opened (author date) and force pushes that changed the branch's own lines | round trips after the work was thought done |
+| `rebases` | force pushes that left the branch's own lines unchanged | activity of the base branch, not of the ticket; an indicator |
 | `bugs_after_merge` | issues created after the merge that cite the ticket and are bugs (label `bug` or a "Steps to reproduce" section) | quality that the tests and the review missed; refreshed for BUG_REFRESH_DAYS days |
 | `tests_cpu_s` | CPU time of the last passing pre-push verification on the branch | the suite's cost; an indicator, never an alarm alone |
 | `tests`, `tests_per_layer` | test functions per folder under the tests folder, counted in the merge commit | where the tests are written; an indicator |

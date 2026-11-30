@@ -54,7 +54,7 @@ def write_jsonl(path: Path, records) -> Path:
 
 def pr(number, branch=BRANCH, merged="2026-11-30T12:00:00Z", closing=33):
     return {"number": number, "title": f"PR {number}", "headRefName": branch, "createdAt": "2026-11-30T09:00:00Z",
-            "mergedAt": merged, "mergeCommit": None,
+            "mergedAt": merged, "mergeCommit": {"oid": "m"}, "baseRefName": "main",
             "closingIssuesReferences": [{"number": closing}] if closing else []}
 
 
@@ -68,10 +68,21 @@ class FakeGitHub:
     def reviews(self, number):
         return [{"state": "COMMENTED"}, {"state": "CHANGES_REQUESTED"}, {"state": "PENDING"}]
 
-    def timeline(self, number):
-        return [{"event": "committed", "committer": {"date": "2026-11-30T08:00:00Z"}},
-                {"event": "committed", "committer": {"date": "2026-11-30T10:00:00Z"}},
-                {"event": "head_ref_force_pushed"}, {"event": "reviewed"}]
+    def commits(self, number):
+        # Both rebased after the opening: only the author date tells the new one.
+        return [{"authoredDate": "2026-11-30T08:00:00Z", "committedDate": "2026-11-30T11:00:00Z"},
+                {"authoredDate": "2026-11-30T10:00:00Z", "committedDate": "2026-11-30T11:00:00Z"}]
+
+    def force_pushes(self, number):
+        # A rebase, a fix, and a force push whose commit before is gone.
+        return [("a1", "a2"), ("a2", "b1"), ("gone", "b2")]
+
+    def first_parent(self, sha):
+        return "main-before-merge"
+
+    def patch(self, base, sha):
+        assert base == "main-before-merge"
+        return {"a1": "x", "a2": "x", "b1": "y", "b2": "y"}.get(sha)
 
     def issues_citing(self, ticket, since):
         return self.issues
@@ -122,7 +133,7 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(row["quota_units_per_point"], 750)
         self.assertEqual(row["user_interventions"], 3)
         self.assertEqual(row["review_rounds"], 2)
-        self.assertEqual(row["pushes_after_open"], 2)
+        self.assertEqual((row["fix_pushes"], row["rebases"]), (3, 1))
         self.assertEqual(row["bugs_after_merge"], 2)
         self.assertEqual(row["tests_cpu_s"], 14.0)
 
@@ -215,6 +226,15 @@ class GitTest(unittest.TestCase):
         self.assertGreater(row["cpu_s"], 0.05)
         self.assertTrue(row["branch"])
         self.assertEqual(tm.run_tests("exit 0", ROOT, None), 0)
+
+
+class PatchTest(unittest.TestCase):
+    def test_a_rebase_keeps_the_signature_a_changed_line_does_not(self):
+        before = [{"filename": "a.py", "patch": "@@ -1,3 +1,3 @@\n ctx\n-old\n+new"}]
+        rebased = [{"filename": "a.py", "patch": "@@ -10,3 +10,3 @@\n other ctx\n-old\n+new"}]
+        fixed = [{"filename": "a.py", "patch": "@@ -1,3 +1,3 @@\n ctx\n-old\n+newer"}]
+        self.assertEqual(tm.patch_signature(before), tm.patch_signature(rebased))
+        self.assertNotEqual(tm.patch_signature(before), tm.patch_signature(fixed))
 
 
 if __name__ == "__main__":
