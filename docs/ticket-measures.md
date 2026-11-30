@@ -24,7 +24,7 @@ Several sessions run in parallel, and the journal's hours mix them with the user
 | `review_rounds` | submitted reviews of the PR | how much the review had to say |
 | `fix_pushes` | commits written after the PR opened (author date) and force pushes that changed the branch's own lines | round trips after the work was thought done |
 | `rebases` | force pushes that left the branch's own lines unchanged | activity of the base branch, not of the ticket; an indicator |
-| `bugs_after_merge` | issues created after the merge that cite the ticket and are bugs (label `bug` or a "Steps to reproduce" section) | quality that the tests and the review missed; refreshed for BUG_REFRESH_DAYS days |
+| `bugs_after_merge` | issues created after the merge that cite the ticket and are bugs (label `bug` or a "Steps to reproduce" section); for a Linear ticket (`ABC-12`), also the Linear issues labelled `Bug` created after the merge that are related to it or cite it, read with the key `LINEAR_API_KEY` (without it they stay unknown, or keep their last count) | quality that the tests and the review missed; refreshed for BUG_REFRESH_DAYS days |
 | `tests_cpu_s` | CPU time of the last passing pre-push verification on the branch | the suite's cost; an indicator, never an alarm alone |
 | `tests`, `tests_per_layer` | test functions per folder under the tests folder, counted in the merge commit | where the tests are written; an indicator |
 

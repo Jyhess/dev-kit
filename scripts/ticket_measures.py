@@ -11,8 +11,9 @@ BUG_REFRESH_DAYS days. A ticket's sessions are the Claude Code transcripts
 (`~/.claude/projects`) that ran on its branch at least once; its tokens (quota
 units of `token_usage.py`) and the user's interventions (human messages and
 answers to questions) come from them. Review rounds, fix pushes and rebases
-after the opening, bugs after the merge come from GitHub (`gh`); the tests' CPU time from the
-pre-push runs recorded by `run-tests`; the tests per layer are counted in the
+after the opening come from GitHub (`gh`); bugs after the merge from GitHub, and for a
+Linear ticket (`ABC-12`) also from Linear (`linear_api.py`; without its key
+`LINEAR_API_KEY`, they stay unknown); the tests' CPU time from the pre-push runs recorded by `run-tests`; the tests per layer are counted in the
 merge commit.
 
 The history lives in the journal clone, `<journal>/measures/<project>/`
@@ -44,7 +45,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "plugins" / "tracking-linear" / "scripts"))
 import git_paths  # noqa: E402
+import linear_api  # noqa: E402
 import token_usage  # noqa: E402
 
 # Values confirmed with the user.
@@ -62,6 +65,7 @@ MEASURES = ("quota_units", "quota_units_per_point", "user_interventions", "sessi
 INDICATORS = {"tests_cpu_s", "tests", "rebases"}  # never an alarm alone
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 BUG_HEADINGS = ("## Steps to reproduce", "## Étapes pour reproduire")
+LINEAR_TICKET = re.compile(r"[A-Z][A-Z0-9]*-\d+")
 TICKET_IN_BRANCH = re.compile(r"(?:^|/)([A-Za-z][A-Za-z0-9]*-\d+|\d+)-")
 TEST_PATTERN = r"^\s*(async\s+)?def test_|@Test\b|\[(Fact|Theory|Test|TestMethod)\b|#\[test\]|^\s*(it|test)\("
 TEST_DIRS = {"test", "tests", "Tests", "spec", "__tests__"}
@@ -169,6 +173,22 @@ class GitHub:
                         f'"{ref}" in:body created:>={since[:10]}', "--json", "number,body,labels,createdAt")
 
 
+class Linear:
+    """The Linear issues linked to a ticket; None, with one warning, without an API key."""
+
+    def __init__(self, key: str | None, err=sys.stderr):
+        self.post = linear_api.client(key) if key else None
+        self.err, self.warned = err, False
+
+    def linked_issues(self, ticket: str, since: str) -> list[dict] | None:
+        if self.post:
+            return linear_api.linked_issues(self.post, ticket, since)
+        if not self.warned:
+            print(f"Linear bugs not counted: {linear_api.KEY_HELP}", file=self.err)
+            self.warned = True
+        return None
+
+
 def count_tests(repo: Path, sha: str) -> dict[str, int] | None:
     """Test functions per layer (the folder under the tests folder) in commit `sha`; None when it is not here."""
     result = subprocess.run(["git", "-C", str(repo), "grep", "-c", "-E", TEST_PATTERN, sha, "--"],
@@ -204,11 +224,24 @@ def ticket_of(pr: dict) -> str:
                                                                                   else f"PR{pr['number']}")
 
 
+def is_linear_ticket(ticket: str) -> bool:
+    return bool(LINEAR_TICKET.fullmatch(ticket))
+
+
+def cites(text: str, ticket: str) -> bool:
+    ref = re.compile(rf"#{ticket}\b" if ticket.isdigit() else rf"\b{re.escape(ticket)}\b", re.I)
+    return bool(ref.search(text))
+
+
 def is_bug(issue: dict, ticket: str) -> bool:
     body = issue.get("body") or ""
-    ref = re.compile(rf"#{ticket}\b" if ticket.isdigit() else rf"\b{re.escape(ticket)}\b", re.I)
     labelled = any(label.get("name", "").lower() == "bug" for label in issue.get("labels") or [])
-    return bool(ref.search(body)) and (labelled or any(h in body for h in BUG_HEADINGS))
+    return cites(body, ticket) and (labelled or any(h in body for h in BUG_HEADINGS))
+
+
+def is_linear_bug(issue: dict, ticket: str, merged: str) -> bool:
+    labelled = any(label.lower() == "bug" for label in issue["labels"])
+    return labelled and issue["createdAt"] >= merged and (issue["related"] or cites(issue["description"], ticket))
 
 
 def patch_signature(files: list[dict]) -> str:
@@ -244,7 +277,7 @@ def last_tests_run(runs: list[dict], branch: str) -> dict | None:
     return max(passed, key=lambda r: r.get("at", "")) if passed else None
 
 
-def measure(pr: dict, sessions: list[SessionFacts], github, runs: list[dict], tests: dict | None,
+def measure(pr: dict, sessions: list[SessionFacts], github, linear, runs: list[dict], tests: dict | None,
             points: float | None) -> dict:
     ticket = ticket_of(pr)
     units = 0.0
@@ -265,13 +298,20 @@ def measure(pr: dict, sessions: list[SessionFacts], github, runs: list[dict], te
            "tests_cpu_s": run["cpu_s"] if run else None,
            "tests_per_layer": tests,
            "tests": sum(tests.values()) if tests else None}
-    return refresh_bugs(row, github)
+    return refresh_bugs(row, github, linear)
 
 
-def refresh_bugs(row: dict, github) -> dict:
-    issues = github.issues_citing(row["ticket"], row["merged"])
-    row["bugs_after_merge"] = sum(1 for i in issues if i.get("createdAt", "") >= row["merged"]
-                                  and is_bug(i, row["ticket"]))
+def refresh_bugs(row: dict, github, linear) -> dict:
+    """Count the bugs again; without Linear, a Linear ticket keeps its last count, unknown for a new row."""
+    ticket, merged = row["ticket"], row["merged"]
+    issues = github.issues_citing(ticket, merged)
+    count = sum(1 for i in issues if i.get("createdAt", "") >= merged and is_bug(i, ticket))
+    if is_linear_ticket(ticket):
+        linked = linear.linked_issues(ticket, merged)
+        if linked is None:
+            return row
+        count += sum(1 for i in linked if is_linear_bug(i, ticket, merged))
+    row["bugs_after_merge"] = count
     return row
 
 
@@ -348,7 +388,7 @@ def tests_runs(folder: Path) -> list[dict]:
     return [r for path in sorted(folder.glob("tests-*.jsonl")) for r in read_rows(path)]
 
 
-def update(history: Path, github, repo: Path, sessions_root: Path, points: dict[str, float], limit: int,
+def update(history: Path, github, linear, repo: Path, sessions_root: Path, points: dict[str, float], limit: int,
            today: datetime) -> list[dict]:
     """Add the merged PRs missing from the history, refresh recent bugs and the given points; the new rows."""
     rows = read_rows(history)
@@ -361,12 +401,12 @@ def update(history: Path, github, repo: Path, sessions_root: Path, points: dict[
         runs = tests_runs(history.parent)
         for pr in missing:
             sha = (pr.get("mergeCommit") or {}).get("oid")
-            added.append(measure(pr, by_branch.get(pr["headRefName"], []), github, runs,
+            added.append(measure(pr, by_branch.get(pr["headRefName"], []), github, linear, runs,
                                  count_tests(repo, sha) if sha else None, points.get(ticket_of(pr))))
     recent = (today - timedelta(days=BUG_REFRESH_DAYS)).isoformat()
     for row in rows:
         if row["merged"] >= recent:
-            refresh_bugs(row, github)
+            refresh_bugs(row, github, linear)
         if row["ticket"] in points:
             row["points"] = points[row["ticket"]]
             units = row.get("quota_units")
@@ -504,9 +544,9 @@ def main(argv: list[str] | None = None) -> int:
     history = folder / "tickets.jsonl"
     if args.command == "update":
         try:
-            added = update(history, GitHub(args.repo), args.repo, args.root, parse_points(args.points), args.limit,
+            added = update(history, GitHub(args.repo), Linear(linear_api.api_key(), sys.stderr), args.repo, args.root, parse_points(args.points), args.limit,
                            datetime.now(timezone.utc))
-        except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        except (RuntimeError, OSError, subprocess.SubprocessError, linear_api.LinearError) as exc:
             sys.exit(str(exc))
         print(f"{len(added)} ticket(s) added to {history}; the journal's hourly sync pushes it.")
         print(report(read_rows(history), max(len(added), 1)))

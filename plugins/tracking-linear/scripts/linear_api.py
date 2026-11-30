@@ -68,3 +68,51 @@ def client(key: str):
             raise LinearError("Linear API: " + "; ".join(e.get("message", "?") for e in payload["errors"]))
         return payload["data"]
     return post
+
+
+ISSUE_FIELDS = "identifier createdAt description labels { nodes { name } }"
+
+# A filter rather than `issue(id:)`, which fails on an identifier Linear does not know.
+RELATED = """query($team: String!, $number: Float!) {
+  issues(filter: {team: {key: {eq: $team}}, number: {eq: $number}}) { nodes {
+    relations { nodes { relatedIssue { %s } } }
+    inverseRelations { nodes { issue { %s } } }
+  } }
+}""" % (ISSUE_FIELDS, ISSUE_FIELDS)
+
+CITING = """query($text: String!, $since: DateTimeOrDuration!, $after: String) {
+  issues(first: 100, after: $after,
+         filter: {createdAt: {gte: $since}, description: {containsIgnoreCase: $text}}) {
+    nodes { %s }
+    pageInfo { hasNextPage endCursor }
+  }
+}""" % ISSUE_FIELDS
+
+
+def linked_issues(post, identifier: str, since: str) -> list[dict]:
+    """The issues related to `identifier` either way, and those created since `since` whose description contains it.
+
+    Each issue comes once, as {identifier, createdAt, description, labels (names), related}; `related` tells a
+    relation from a mere text match, which may be another identifier (`ABC-120` for `ABC-12`).
+    """
+    found: dict[str, dict] = {}
+    team, number = identifier.rsplit("-", 1)
+    related = []
+    for issue in post(RELATED, {"team": team, "number": float(number)})["issues"]["nodes"]:
+        related += [n["relatedIssue"] for n in issue["relations"]["nodes"]]
+        related += [n["issue"] for n in issue["inverseRelations"]["nodes"]]
+    for node in related:
+        found[node["identifier"]] = _record(node, True)
+    after = None
+    while True:
+        page = post(CITING, {"text": identifier, "since": since, "after": after})["issues"]
+        for node in page["nodes"]:
+            found.setdefault(node["identifier"], _record(node, False))
+        if not page["pageInfo"]["hasNextPage"]:
+            return list(found.values())
+        after = page["pageInfo"]["endCursor"]
+
+
+def _record(node: dict, related: bool) -> dict:
+    return {"identifier": node["identifier"], "createdAt": node["createdAt"], "description": node.get("description") or "",
+            "labels": [label["name"] for label in (node.get("labels") or {}).get("nodes", [])], "related": related}
