@@ -98,7 +98,8 @@ For a Validation, "To do" says what is tested and with whom, and a `## Feedback`
 
 ```markdown
 ## Time
-- Budget:
+- Points planned at the start:
+- Points planned now:
 - Journal hours for the period:
 - Points done:
 

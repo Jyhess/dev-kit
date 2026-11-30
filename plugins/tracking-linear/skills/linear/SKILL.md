@@ -9,7 +9,7 @@ Write tickets in the language of the project's documentation, with the matching 
 
 ## Project settings
 
-Read them in the project's `AGENTS.md`: workspace and team (ticket prefix), what projects and milestones stand for, label groups, reference tickets for estimates, where the documentation describes each step (goal, budget, "validated if" criteria), the code repository linked to Linear, the work journal folder. When one is missing, ask the user and propose to add it to `AGENTS.md`.
+Read them in the project's `AGENTS.md`: workspace and team (ticket prefix), what projects and milestones stand for, label groups, reference tickets for estimates, where the documentation describes each step (goal, "validated if" criteria), the code repository linked to Linear, the work journal folder. When one is missing, ask the user and propose to add it to `AGENTS.md`.
 
 Git, pull request, provisional values and known limitations rules: the project's `AGENTS.md`.
 
@@ -48,8 +48,9 @@ Git, pull request, provisional values and known limitations rules: the project's
 5. Present the split to the user (titles, types, estimates, order) and wait for agreement.
 6. Create the tickets. For each: team, project, milestone, labels, estimate, `assignee: me`, state Backlog (Todo for the current step). Then put them in the order to do, the first on top (see [Order the tickets](#order-the-tickets)).
 7. Set the `blockedBy` relations once all are created; the Review is blocked by every ticket of the step. Then check each ticket against the Definition of Ready and mark the ones that meet it.
-8. A step page that still lists cards or tasks gets a link to the Linear project and milestone instead.
-9. Give the links of the tickets created.
+8. Write the step's planned points, the sum of its estimates, in the milestone description and the Time section of the Review; a later split keeps this figure, the review measures the growth from it.
+9. A step page that still lists cards or tasks gets a link to the Linear project and milestone instead.
+10. Give the links of the tickets created.
 
 ## Create a task, a validation or a decision
 
@@ -60,7 +61,6 @@ Git, pull request, provisional values and known limitations rules: the project's
 ## Report a documentation change into Linear
 
 - **Calendar dates**: target dates of milestones (`save_milestone`), start and end dates of projects (`save_project`), due dates of Decision tickets.
-- **Budget of a step**: the milestone description and the Time section of the Review ticket.
 - **"Validated if" criteria** or criteria of a decision point: the checkboxes of the Review or Decision ticket.
 - **Item removed from scope**: Canceled, or the project's "postponed" label and out of the project.
 
@@ -70,9 +70,9 @@ Then list the Linear changes.
 
 1. List the milestone's tickets (`list_issues`), with their state and estimate.
 2. Take the project's hours of the step's period from the journal (below): from the step's start (the day after the previous Review is done, or the project's start) to today; ask the user when unclear.
-3. Compute: points done, journal hours, hours per point, gap to the documented budget. Above 1.5 times the budget, say so; above 2 times, remind the user to shrink the scope or change the roadmap.
+3. Compute: points planned at the start (the milestone description), points planned now (the sum of the estimates, Canceled tickets and the Review excluded), their ratio, points done, journal hours, hours per point. Above 1.5 times the start points, say so; above 2 times, remind the user to shrink the scope or change the roadmap. No start points recorded: show the measures without this check and ask the user for the start figure.
 4. Prefill the Time section of the Review and the Data section of a Decision. Leave to the user the AI, difficulties, "validated if" and decision sections, proposing elements from the tickets' comments.
-5. If the decision changes the calendar or budgets, propose the documentation updates.
+5. If the decision changes the calendar or the scope, propose the documentation updates.
 
 ## Order the tickets
 

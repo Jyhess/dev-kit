@@ -98,7 +98,8 @@ Pour une Validation, « À faire » précise ce qu'on teste et avec qui, et une 
 
 ```markdown
 ## Temps
-- Budget :
+- Points prévus au départ :
+- Points prévus maintenant :
 - Heures du journal sur la période :
 - Points terminés :
 
