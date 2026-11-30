@@ -47,7 +47,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import git_paths  # noqa: E402
 import token_usage  # noqa: E402
 
-# Provisional values (see the PR's "Values to validate").
+# Values confirmed with the user.
 SPREAD_WINDOW = 20      # previous tickets the usual spread is computed on
 SPREAD_MADS = 3         # a value farther than this many MADs from the median is outside the usual spread
 MIN_HISTORY = 5         # below this many previous values, no flag
