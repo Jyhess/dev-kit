@@ -18,7 +18,7 @@ When the repository has a `.github/workflows/verify.yml` (dev-kit's runs the pre
 
 Without `verify.yml`, the merge trusts the local checks: the pre-push hook and the test results in the pull request description.
 
-Agents open every pull request as a draft (`AGENTS.md`, Git). GitHub refuses to merge a draft and the workflow skips it, so marking it ready, which only the user does, is the go: the workflow then decides as above.
+Agents open every pull request as a draft (`AGENTS.md`, Git). GitHub refuses to merge a draft and the workflow skips it, so marking it ready, which only the user does (or a pilot's sub-session once its verification passes), is the go: the workflow then decides as above.
 
 A pull request that already carries `to test`, `to acknowledge` or `to review` is never merged by the workflow: add one to hold it. The label `no ticket` (a `No ticket: <reason>` description) is informational and does not hold the merge.
 
