@@ -6,7 +6,8 @@ Run by the core plugin on `PostToolUse` for Edit, Write and MultiEdit. Two kinds
 - an added line of a file that is not a doc (vocabulary_check.is_doc) holding a word of MARKERS,
   or a `TODO` comment citing no ticket (ticket_refs.TICKET_CITATION); text in quotes or backticks
   is skipped, so code naming a marker does not fire;
-- a new Markdown file inside the session's folder, outside ALLOWED_MD_DIRS and ALLOWED_MD_NAMES.
+- a new doc file (Markdown, text…) inside the session's folder, outside ALLOWED_MD_DIRS and
+  ALLOWED_MD_NAMES.
 
 The added lines are the `+` lines of the tool's `structuredPatch`, else the lines of the new text
 missing from the old one. On a hit, Claude gets the lines and the rule in `additionalContext`.
@@ -34,8 +35,8 @@ ALLOWED_MD_DIRS = frozenset({"docs", ".github", ".claude", "agents", "commands",
 ALLOWED_MD_NAMES = frozenset({"README.md", "AGENTS.md", "CLAUDE.md"})
 SHOWN_CHARS = 160
 RULE = ("Shortcut excuse: do the clean version, or, beyond the clean-up share, make it a known limitation "
-        "listed in the PR (shared rules, Known limitations); a comment, a Markdown file or a TODO never "
-        "excuses a shortcut, and a Markdown file is created only when the user or a project rule asks for it.")
+        "listed in the PR (shared rules, Known limitations); a comment, a doc file or a TODO never "
+        "excuses a shortcut, and a doc file is created only when the user or a project rule asks for it.")
 
 
 def excuse(line: str) -> bool:
@@ -94,11 +95,9 @@ def findings(event: dict) -> list[str]:
     path = relative(str(given.get("file_path") or ""), str(event.get("cwd") or ""))
     if path is None:
         return []
-    if path.lower().endswith(".md"):
-        created = tool == "Write" and response.get("type") == "create"
-        return [] if not created or new_markdown_allowed(path) else [f"{path}: new Markdown file"]
     if is_doc(path):
-        return []
+        created = tool == "Write" and response.get("type") == "create"
+        return [] if not created or new_markdown_allowed(path) else [f"{path}: new doc file"]
     found = []
     for line in added_lines(tool, given, response):
         if excuse(line):
