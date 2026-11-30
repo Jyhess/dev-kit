@@ -10,8 +10,8 @@ from the history, and refreshes the bugs of the rows merged in the last
 BUG_REFRESH_DAYS days. A ticket's sessions are the Claude Code transcripts
 (`~/.claude/projects`) that ran on its branch at least once; its tokens (quota
 units of `token_usage.py`) and the user's interventions (human messages and
-answers to questions) come from them. Review rounds, pushes after the opening
-and bugs after the merge come from GitHub (`gh`); the tests' CPU time from the
+answers to questions) come from them. Review rounds, fix pushes and rebases
+after the opening, bugs after the merge come from GitHub (`gh`); the tests' CPU time from the
 pre-push runs recorded by `run-tests`; the tests per layer are counted in the
 merge commit.
 
@@ -58,8 +58,8 @@ UPDATE_LIMIT = 50       # merged PRs read by one update
 REPORT_LAST = 10        # tickets shown by report
 
 MEASURES = ("quota_units", "quota_units_per_point", "user_interventions", "sessions", "review_rounds",
-            "pushes_after_open", "bugs_after_merge", "tests_cpu_s", "tests")
-INDICATORS = {"tests_cpu_s", "tests"}  # never an alarm alone
+            "fix_pushes", "rebases", "bugs_after_merge", "tests_cpu_s", "tests")
+INDICATORS = {"tests_cpu_s", "tests", "rebases"}  # never an alarm alone
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 BUG_HEADINGS = ("## Steps to reproduce", "## Étapes pour reproduire")
 TICKET_IN_BRANCH = re.compile(r"(?:^|/)([A-Za-z][A-Za-z0-9]*-\d+|\d+)-")
@@ -67,6 +67,9 @@ TEST_PATTERN = r"^\s*(async\s+)?def test_|@Test\b|\[(Fact|Theory|Test|TestMethod
 TEST_DIRS = {"test", "tests", "Tests", "spec", "__tests__"}
 CREATE_SUSPENDED = 0x4
 GIT_TIMEOUT_S = 60
+FORCE_PUSHES = """query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+  pullRequest(number: $number) { timelineItems(itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT], first: 100) {
+    nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } } } } } } }"""
 GH_TIMEOUT_S = 120
 
 
@@ -133,14 +136,32 @@ class GitHub:
 
     def merged_prs(self, limit: int) -> list[dict]:
         return self._gh("pr", "list", "--state", "merged", "--limit", str(limit), "--json",
-                        "number,title,headRefName,createdAt,mergedAt,mergeCommit,closingIssuesReferences")
+                        "number,title,headRefName,baseRefName,createdAt,mergedAt,mergeCommit,closingIssuesReferences")
 
     def reviews(self, number: int) -> list[dict]:
         return self._gh("pr", "view", str(number), "--json", "reviews")["reviews"]
 
-    def timeline(self, number: int) -> list[dict]:
-        pages = self._gh("api", "--paginate", "--slurp", f"repos/{{owner}}/{{repo}}/issues/{number}/timeline")
-        return [event for page in pages for event in page]
+    def commits(self, number: int) -> list[dict]:
+        return self._gh("pr", "view", str(number), "--json", "commits")["commits"]
+
+    def force_pushes(self, number: int) -> list[tuple[str | None, str | None]]:
+        """(commit before, commit after) of each force push of the PR's branch."""
+        data = self._gh("api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={number}",
+                        "-f", "query=" + FORCE_PUSHES)
+        nodes = data["data"]["repository"]["pullRequest"]["timelineItems"]["nodes"]
+        return [((n.get("beforeCommit") or {}).get("oid"), (n.get("afterCommit") or {}).get("oid")) for n in nodes]
+
+    def first_parent(self, sha: str) -> str | None:
+        parents = self._gh("api", f"repos/{{owner}}/{{repo}}/commits/{sha}", "--jq", "[.parents[].sha]")
+        return parents[0] if parents else None
+
+    def patch(self, base: str, sha: str) -> str | None:
+        """The changed lines of `sha` since its merge base with `base`; None when the commit is gone."""
+        try:
+            files = self._gh("api", f"repos/{{owner}}/{{repo}}/compare/{base}...{sha}", "--jq", ".files")
+        except RuntimeError:
+            return None
+        return patch_signature(files or [])
 
     def issues_citing(self, ticket: str, since: str) -> list[dict]:
         ref = f"#{ticket}" if ticket.isdigit() else ticket
@@ -190,15 +211,32 @@ def is_bug(issue: dict, ticket: str) -> bool:
     return bool(ref.search(body)) and (labelled or any(h in body for h in BUG_HEADINGS))
 
 
-def pushes_after_open(timeline: list[dict], opened: str) -> int:
-    """New commits and force pushes on the branch after the PR opened: each is a round trip."""
-    n = 0
-    for event in timeline:
-        if event.get("event") == "head_ref_force_pushed":
-            n += 1
-        elif event.get("event") == "committed" and ((event.get("committer") or {}).get("date") or "") > opened:
-            n += 1
-    return n
+def patch_signature(files: list[dict]) -> str:
+    """The added and removed lines per file: equal before and after a rebase that changed nothing of the branch's own."""
+    return "\n".join(f"{f.get('filename')}\n" + "\n".join(
+        line for line in (f.get("patch") or "").splitlines() if line[:1] in "+-")
+        for f in sorted(files, key=lambda f: f.get("filename", "")))
+
+
+def pushes(pr: dict, github) -> tuple[int, int]:
+    """(fix pushes, rebases) after the PR opened.
+
+    A fix push is a commit written after the opening (its author date survives rebases) or a force push that changed
+    the branch's own lines; a rebase is a force push that did not. A force push whose commit before is gone counts as
+    a fix push."""
+    new_commits = sum(1 for c in github.commits(pr["number"]) if (c.get("authoredDate") or "") > pr["createdAt"])
+    rebases = fixes = 0
+    forced = github.force_pushes(pr["number"])
+    # The base branch just before the merge holds none of the branch's commits, whatever the merge method.
+    merge = (pr.get("mergeCommit") or {}).get("oid")
+    base = (github.first_parent(merge) if forced and merge else None) or pr.get("baseRefName") or "main"
+    for before, after in forced:
+        old = github.patch(base, before) if before else None
+        if old is not None and old == (github.patch(base, after) if after else None):
+            rebases += 1
+        else:
+            fixes += 1
+    return new_commits + fixes, rebases
 
 
 def last_tests_run(runs: list[dict], branch: str) -> dict | None:
@@ -214,6 +252,7 @@ def measure(pr: dict, sessions: list[SessionFacts], github, runs: list[dict], te
         s = token_usage.read_session(facts.path)
         units += s.usage.units if s else 0
     run = last_tests_run(runs, pr["headRefName"])
+    fix_pushes, rebases = pushes(pr, github)
     row = {"ticket": ticket, "pr": pr["number"], "title": pr.get("title", ""), "branch": pr["headRefName"],
            "merged": pr["mergedAt"], "points": points,
            # No session on this machine: nothing measured, rather than zeros that would skew the spread.
@@ -221,7 +260,7 @@ def measure(pr: dict, sessions: list[SessionFacts], github, runs: list[dict], te
            "quota_units_per_point": round(units / points) if points and sessions else None,
            "user_interventions": sum(f.interventions for f in sessions) if sessions else None,
            "review_rounds": sum(1 for r in github.reviews(pr["number"]) if r.get("state") != "PENDING"),
-           "pushes_after_open": pushes_after_open(github.timeline(pr["number"]), pr["createdAt"]),
+           "fix_pushes": fix_pushes, "rebases": rebases,
            "bugs_after_merge": None,
            "tests_cpu_s": run["cpu_s"] if run else None,
            "tests_per_layer": tests,
