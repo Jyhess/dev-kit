@@ -8,3 +8,4 @@ One line per decision: date, choice, reason.
 - 2026-11-30 The Linear transport (key, help text, client, error) and its queries live in `plugins/tracking-linear/scripts/linear_api.py`, shared by `linear_order.py` and `scripts/ticket_measures.py` — one Linear client, owned by the Linear plugin.
 - 2026-11-30 `linear_api.linked_issues` returns deduplicated records with a `related` flag; the bug rule (label, date, whole-word citation unless related) stays in `ticket_measures.py` — the query reports facts, the measure decides.
 - 2026-11-30 `ticket_measures.py` reaches Linear through a `Linear` adapter passed to `refresh_bugs`, like `GitHub`; without a key a Linear ticket's bugs stay unknown, with one warning — an unknown count is not a zero.
+- 2026-11-30 A ticket is a Linear ticket when its id is a tracker key (`ABC-12`), the `TRACKER_KEY` of `ticket_refs.py` — one definition of the key.

@@ -216,7 +216,11 @@ class LinearTest(unittest.TestCase):
         class Failing(FakeLinear):
             def linked_issues(self, ticket, since):
                 raise tm.linear_api.LinearError("Linear API unreachable: timed out")
-        with tempfile.TemporaryDirectory() as tmp,                 mock.patch.object(tm, "GitHub", lambda repo: FakeGitHub([pr(42, branch="abc-12-x", closing=None)])),                 mock.patch.object(tm, "Linear", lambda key, err: Failing()),                 self.assertRaisesRegex(SystemExit, "unreachable"):
+        github = FakeGitHub([pr(42, branch="abc-12-x", closing=None)])
+        with (tempfile.TemporaryDirectory() as tmp,
+              mock.patch.object(tm, "GitHub", lambda repo: github),
+              mock.patch.object(tm, "Linear", lambda key, err: Failing()),
+              self.assertRaisesRegex(SystemExit, "unreachable")):
             tm.main(["--measures", tmp, "--project", "p", "update", "--root", tmp])
 
 

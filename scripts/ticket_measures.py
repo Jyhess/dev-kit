@@ -49,6 +49,7 @@ sys.path.insert(0, str(ROOT / "plugins" / "tracking-linear" / "scripts"))
 import git_paths  # noqa: E402
 import linear_api  # noqa: E402
 import token_usage  # noqa: E402
+from ticket_refs import TRACKER_KEY  # noqa: E402
 
 # Values confirmed with the user.
 SPREAD_WINDOW = 20      # previous tickets the usual spread is computed on
@@ -65,7 +66,6 @@ MEASURES = ("quota_units", "quota_units_per_point", "user_interventions", "sessi
 INDICATORS = {"tests_cpu_s", "tests", "rebases"}  # never an alarm alone
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 BUG_HEADINGS = ("## Steps to reproduce", "## Étapes pour reproduire")
-LINEAR_TICKET = re.compile(r"[A-Z][A-Z0-9]*-\d+")
 TICKET_IN_BRANCH = re.compile(r"(?:^|/)([A-Za-z][A-Za-z0-9]*-\d+|\d+)-")
 TEST_PATTERN = r"^\s*(async\s+)?def test_|@Test\b|\[(Fact|Theory|Test|TestMethod)\b|#\[test\]|^\s*(it|test)\("
 TEST_DIRS = {"test", "tests", "Tests", "spec", "__tests__"}
@@ -225,7 +225,7 @@ def ticket_of(pr: dict) -> str:
 
 
 def is_linear_ticket(ticket: str) -> bool:
-    return bool(LINEAR_TICKET.fullmatch(ticket))
+    return bool(TRACKER_KEY.fullmatch(ticket))
 
 
 def cites(text: str, ticket: str) -> bool:
