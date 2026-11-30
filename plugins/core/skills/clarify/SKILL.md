@@ -13,7 +13,7 @@ Before designing, splitting or implementing, question the user until nothing is 
 2. **Business**: what the user of the product sees and does, as verifiable criteria.
 3. **Implementation**: how we build it.
 
-Move to the next level only when the current one has no open question, no unresolved inconsistency, and its summary is validated by the user. If an answer calls a validated level into question, say so and go back to that level instead of working around it.
+Move to the next level only when the current one has no open question, no unresolved inconsistency, and its summary is validated by the user (at level 3, by the reviewer). If an answer calls a validated level into question, say so and go back to that level instead of working around it.
 
 ## Rounds
 
@@ -32,7 +32,7 @@ After each round's answers, recompute the frontier and ask the next round. Open 
 
 - **Read before asking**: the project's `AGENTS.md`, its docs or wiki, its tickets, and at level 3 its code. Ask only what these sources do not answer, and cite the source when an answer comes from them.
 - When a question needs a fact (a file, a value, a behaviour of the code), look it up, with a sub-agent if the search is long. Only the questions downstream of a running search wait for it; ask the rest of the frontier now.
-- Never decide in the user's place: put each decision to them, with a recommendation.
+- Never decide in the user's place: put each decision to them, with a recommendation; level 3 goes to the reviewer instead (below).
 
 ## Hunting inconsistencies
 
@@ -75,12 +75,16 @@ Gate: a goal in two or three sentences, at least one measurable success criterio
 **Business** — what the user sees, does and feels, starting from a concrete situation; nominal cases, then edge cases (extreme values, concurrency, network, invalid input), then failure cases; values and tolerances; what can only be judged by hand, and by whom; what belongs to another ticket or step, each part re-estimated.
 Gate: each expected behaviour is a "Étant donné / quand / alors" criterion with verifiable values, or is marked `[manuel]`.
 
-**Implementation** — what already exists and is reused, where the code goes, what is forbidden by the architecture; technical decisions (alternatives, criterion, choice); unknowns that prevent estimating, each turned into an investigation; one test per automatable business criterion, in the lowest layer that can check it, and the first test that must fail; what must stay out of slow dependencies (engine, UI, database, network); performance if it matters; the split into tickets (one ticket = one PR) with estimates and dependencies.
-Gate: each automatable business criterion has its planned test, each ticket has its type, its estimate when the project estimates, and its dependencies, and the architecture changes are approved.
+**Implementation** — what already exists and is reused, where the code goes, what the architecture forbids; technical decisions (alternatives, criterion, choice); unknowns that prevent estimating, each turned into an investigation; one test per automatable business criterion, in the lowest layer that can check it, and the first test that must fail; what stays out of slow dependencies (engine, UI, database, network); performance if it matters; the split into tickets (one ticket = one PR) with estimates and dependencies.
+Gate: each automatable business criterion has its planned test, each ticket has its type, its estimate when the project estimates, and its dependencies, and the reviewer has no open finding.
 
-**Architecture changes** — a new component, a changed responsibility, a new dependency or interface between components, or a changed architecture rule. The level's summary lists them in a "Changements d'architecture" block, and one question asks the user to approve them; for each, propose where it goes in the project's architecture documentation. Before proposing a new dependency, check its direction: toward a display, an engine, the network or a component above its source, propose instead a port (an interface the reader declares, which the higher component implements and provides); a type that a second component needs moves to a shared component that depends only on what that type needs, never an arrow toward the component of its first user. With none, the summary says so in one line and no question is asked. Approved changes go into the ticket. On a refusal, stop clarifying and discuss that architecture point with the user until they restart clarify.
+**Architecture changes** — a new component, a changed responsibility, a new dependency or interface between components, or a changed architecture rule; the summary lists them in a "Changements d'architecture" block, each with where it goes in the architecture documentation, or says there is none in one line. Before proposing a new dependency, check its direction: toward a display, an engine, the network or a component above its source, use a port instead (an interface the reader declares, which the higher component implements and provides); a type a second component needs moves to a shared component that depends only on what that type needs, never an arrow toward the component of its first user.
 
 Adapt the depth to the subject: a whole project or step goes through the three levels; a ticket mostly checks its link to the goal at level 1, then levels 2 and 3; a free idea stops at level 1 if it is postponed.
+
+## Implementation with the reviewer
+
+Level 3 is led with the core agent `architecture-reviewer`, not the user: decide the technical choices yourself, then give the reviewer the subject (the ticket, the planned files, types, dependencies and tests), never your arguments. Answer its findings, two rounds at most; a disagreement left then escalates as the shared rules say (Architecture review): the user is asked only about one costly to undo or loosening a check, with both positions. The gate's summary, with the reviewer's verdicts and the decision log lines, goes into the ticket; the user validates nothing else at this level. Without the agent: a fresh sub-agent given `plugins/core/agents/architecture-reviewer.md`.
 
 ## Estimates
 
