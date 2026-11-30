@@ -22,7 +22,7 @@ Git, pull request, provisional values and known limitations rules: the project's
 - **Criteria**: business criteria as "Given / when / then" with verifiable values, `[manuel]` (or `[manual]`) for what is judged by hand; technical criteria verifiable by a command or by reading the code.
 - **Definition of Ready**: every number or threshold the code needs is in the ticket; edge cases are listed (extreme values, sustained durations, repetitions, errors); every business criterion is a Given / when / then with values, or is `[manual]`; the implementation notes leave no open question, follow the project's robustness-by-design rules and list the architecture changes the user approved, or say there is none. Check it when creating or splitting a ticket (it sets the mark) and when starting it; when it fails, list what is missing and propose the shared `clarify` skill; a parallel session does not start the ticket.
 - **Ready mark**: the label `Prêt` in a French project, `ready` otherwise (`save_issue`); states are unchanged. A missing label: offer to create it (`create_issue_label`) with the user's agreement.
-- **Small results**: `save_issue` returns the saved ticket: do not fetch it again; give `get_issue` and `list_issues` only the `fields` the step needs (`title`, `status`, `estimate`…).
+- **Small results**: do not fetch again the ticket `save_issue` returns; give `get_issue` and `list_issues` only the `fields` the step needs (`title`, `status`, `estimate`…).
 - **States**: Backlog → Todo → In Progress → To review → Done, plus Canceled. With the GitHub integration, opening the PR moves the ticket to To review and merging it to Done.
 - **Bugs**: found while reviewing a PR, fixed in that PR; after the merge, a Bug ticket in the current step's milestone, related to the original ticket.
 - **Linear failing**: when the Linear MCP or `linear_order.py` fails, read https://linearstatus.com/ and report its incident (component, status, since), or that it shows none, with the error.
@@ -34,9 +34,9 @@ Git, pull request, provisional values and known limitations rules: the project's
 2. Move the ticket to In Progress; its branch takes the name Linear gives (`gitBranchName`).
 3. Develop test-first: each automatable business criterion becomes a test, written first, in the lowest layer that can check it. Respect the technical criteria and the out of scope. An architecture change the ticket does not list as approved stops the work: submit it to the user first.
 4. Review the tests the ticket touches against `docs/design/tests.md`. Rebase, then run the project's verification: every automatable criterion passes.
-5. Open the draft PR. Title: the ticket's title. Description: the repository's PR template (`.github/pull_request_template.md`) filled in, with `Fixes <ID>` and only the optional sections that apply (among them the architecture changes approved in the ticket); the `PR description` check turns red on a missing or empty section: check it first with `python3 .github/scripts/pr_description.py <body file>`.
+5. Open the draft PR: the ticket's title; the repository's PR template (`.github/pull_request_template.md`) filled in, with `Fixes <ID>` and only the optional sections that apply (the ticket's approved architecture changes among them), checked first with `python3 .github/scripts/pr_description.py <body file>` (the `PR description` check fails on a missing or empty section).
 6. Ask the user about each provisional value and known limitation, as `AGENTS.md` says; their tickets are Linear tickets.
-7. Comment on the ticket (`save_comment`): the PR link, what the AI found hard, and what was noticed out of scope, with a ticket proposed for it instead of doing it.
+7. Comment on the ticket (`save_comment`): the PR link, what the AI found hard, and what was noticed out of scope, proposing a ticket for it instead of doing it.
 8. List the `[manuel]` criteria to check.
 
 ## Split a step into tickets
@@ -71,7 +71,7 @@ Then list the Linear changes.
 1. List the milestone's tickets (`list_issues`), with their state and estimate.
 2. Take the project's hours of the step's period from the journal (below): from the step's start (the day after the previous Review is done, or the project's start) to today; ask the user when unclear.
 3. Compute: points done, journal hours, hours per point, gap to the documented budget. Above 1.5 times the budget, say so; above 2 times, remind the user to shrink the scope or change the roadmap.
-4. Prefill the Time section of the Review and the Data section of a Decision. Leave to the user the AI, difficulties, "validated if" and decision sections, with elements proposed from the tickets' comments.
+4. Prefill the Time section of the Review and the Data section of a Decision. Leave to the user the AI, difficulties, "validated if" and decision sections, proposing elements from the tickets' comments.
 5. If the decision changes the calendar or budgets, propose the documentation updates.
 
 ## Order the tickets
