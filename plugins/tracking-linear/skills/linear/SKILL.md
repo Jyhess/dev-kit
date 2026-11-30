@@ -26,15 +26,15 @@ Git, pull request, provisional values and known limitations rules: the project's
 - **States**: Backlog → Todo → In Progress → To review → Done, plus Canceled. With the GitHub integration, opening the PR moves the ticket to To review and merging it to Done.
 - **Bugs**: found while reviewing a PR, fixed in that PR; after the merge, a Bug ticket in the current step's milestone, related to the original ticket.
 - **Linear failing**: when the Linear MCP or `linear_order.py` fails, read https://linearstatus.com/ and report its incident (component, status, since), or that it shows none, with the error.
-- **Time**: tickets carry no time spent; the work journal is the only record of time, and velocity is measured in points.
+- **Time**: tickets carry no time: the work journal records it; velocity is in points.
 
 ## Implement a ticket
 
 1. Read the ticket (`get_issue`), its relations and the documentation page of its step. Check the Definition of Ready. If a criterion is ambiguous or contradicts the documentation, ask before coding (the shared `clarify` skill for anything substantial).
 2. Move the ticket to In Progress; its branch takes the name Linear gives (`gitBranchName`).
-3. Develop test-first, in the three commits of the shared rules: each automatable business criterion becomes a test, written first, in the lowest layer that can check it. Respect the technical criteria and the out of scope. An architecture change the ticket does not list goes to the architecture reviewer first, as the shared rules say (Architecture review).
+3. Develop test-first, in the three commits of the shared rules: each automatable business criterion becomes a test, written first, in the lowest layer that can check it. Respect the technical criteria and the out of scope.
 4. Review the tests the ticket touches against `docs/design/tests.md`. Rebase, then run the project's verification: every automatable criterion passes.
-5. Open the draft PR: the ticket's title; the repository's PR template (`.github/pull_request_template.md`) filled in, with `Fixes <ID>` and only the optional sections that apply (the ticket's approved architecture changes among them), checked first with `python3 .github/scripts/pr_description.py <body file>` (the `PR description` check fails on a missing or empty section).
+5. Open the draft PR: the ticket's title; the repository's PR template (`.github/pull_request_template.md`) filled in, with `Fixes <ID>` and only the optional sections that apply (the ticket's approved architecture changes among them), checked first with `python3 .github/scripts/pr_description.py <body file>`.
 6. Ask the user about each provisional value and known limitation, as `AGENTS.md` says; their tickets are Linear tickets.
 7. Comment on the ticket (`save_comment`): the PR link, what the AI found hard, and what was noticed out of scope, proposing a ticket for it instead of doing it.
 8. List the `[manuel]` criteria to check.
@@ -48,7 +48,7 @@ Git, pull request, provisional values and known limitations rules: the project's
 5. Present the split to the user (titles, types, estimates, order) and wait for agreement.
 6. Create the tickets. For each: team, project, milestone, labels, estimate, `assignee: me`, state Backlog (Todo for the current step). Then put them in the order to do, the first on top (see [Order the tickets](#order-the-tickets)).
 7. Set the `blockedBy` relations once all are created; the Review is blocked by every ticket of the step. Then check each ticket against the Definition of Ready and mark the ones that meet it.
-8. Write the step's planned points, the sum of its estimates, in the milestone description and the Time section of the Review; a later split keeps this figure, the review measures the growth from it.
+8. Write the sum of the estimates, the step's start points, in the milestone description and the Review's Time section; later changes keep it.
 9. A step page that still lists cards or tasks gets a link to the Linear project and milestone instead.
 10. Give the links of the tickets created.
 
@@ -70,13 +70,13 @@ Then list the Linear changes.
 
 1. List the milestone's tickets (`list_issues`), with their state and estimate.
 2. Take the project's hours of the step's period from the journal (below): from the step's start (the day after the previous Review is done, or the project's start) to today; ask the user when unclear.
-3. Compute: points planned at the start (the milestone description), points planned now (the sum of the estimates, Canceled tickets and the Review excluded), their ratio, points done, journal hours, hours per point. Above 1.5 times the start points, say so; above 2 times, remind the user to shrink the scope or change the roadmap. No start points recorded: show the measures without this check and ask the user for the start figure.
-4. Prefill the Time section of the Review and the Data section of a Decision. Leave to the user the AI, difficulties, "validated if" and decision sections, proposing elements from the tickets' comments.
+3. Compute: start points (milestone description), points planned now (sum of the estimates, Canceled and Review excluded), points done, journal hours, hours per point. Planned above 1.5 times the start points: say so; above 2 times: remind the user to shrink the scope or change the roadmap. No start points: ask the user.
+4. Prefill the Time section of the Review and the Data section of a Decision. Leave the other sections to the user, proposing elements from the tickets' comments.
 5. If the decision changes the calendar or the scope, propose the documentation updates.
 
 ## Order the tickets
 
-The Linear MCP cannot change the manual order. After a split, a replanning (tickets added, removed or reprioritised), or when the user asks, run (`<dev-kit>`: the `root` of `~/.dev-kit/config.json`; in Claude Code, the plugin's base directory `<dev-kit>/plugins/<plugin>` works too):
+The Linear MCP cannot change the manual order. After a split, a replanning, or when the user asks, run (`<dev-kit>`: the `root` of `~/.dev-kit/config.json`; in Claude Code, the plugin's base directory `<dev-kit>/plugins/<plugin>` works too):
 
 ```bash
 python3 "<dev-kit>/plugins/tracking-linear/scripts/linear_order.py" reorder <ID> <ID> [<ID> …]
@@ -92,4 +92,4 @@ The journal counts one entry per hour, tagged with its project. Run:
 python3 "<dev-kit>/plugins/tracking-linear/scripts/journal_time.py" <journal folder> <project> --since <YYYY-MM-DD> [--until <YYYY-MM-DD>]
 ```
 
-The journal folder is the dev-journal clone, next to dev-kit; the project is the journal entries' `--project` name. It prints the hours per category and lists the `❓` entries without counting them: the user says whether they count, and confirms or corrects the total before it goes in the Review.
+The journal folder is the dev-journal clone, next to dev-kit; the project is the journal entries' `--project` name. It prints the hours per category and lists the uncounted `❓` entries: the user says whether they count and confirms the total before it goes in the Review.
