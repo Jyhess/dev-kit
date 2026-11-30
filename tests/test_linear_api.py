@@ -40,5 +40,41 @@ class TransportTest(unittest.TestCase):
 
 
 
+def node(identifier, labels=("Bug",), created="2026-12-01T00:00:00.000Z", description=""):
+    return {"identifier": identifier, "createdAt": created, "description": description,
+            "labels": {"nodes": [{"name": n} for n in labels]}}
+
+
+class LinkedIssuesTest(unittest.TestCase):
+    def post(self, issue, pages):
+        calls = []
+
+        def post(query, variables):
+            calls.append(variables)
+            if "relations" in query:
+                self.assertEqual((variables["team"], variables["number"]), ("ABC", 12))
+                return {"issues": {"nodes": [issue] if issue else []}}
+            page = pages[variables["after"] or 0]
+            return {"issues": {"nodes": page, "pageInfo": {"hasNextPage": page is not pages[-1],
+                                                           "endCursor": pages.index(page) + 1}}}
+        return post, calls
+
+    def test_related_and_citing_issues_once_each_with_how_they_were_found(self):
+        issue = {"relations": {"nodes": [{"relatedIssue": node("ABC-20")}]},
+                 "inverseRelations": {"nodes": [{"issue": node("ABC-21", labels=())}]}}
+        post, calls = self.post(issue, [[node("ABC-20", description="after ABC-12")],
+                                        [node("ABC-22", description="ABC-12 broke", labels=("bug", "UI"))]])
+        found = linear_api.linked_issues(post, "ABC-12", "2026-11-30T12:00:00Z")
+        self.assertEqual(sorted((i["identifier"], i["related"], tuple(i["labels"])) for i in found),
+                         [("ABC-20", True, ("Bug",)), ("ABC-21", True, ()), ("ABC-22", False, ("bug", "UI"))])
+        self.assertEqual(calls[1], {"text": "ABC-12", "since": "2026-11-30T12:00:00Z", "after": None})
+        self.assertEqual(calls[2]["after"], 1)
+
+    def test_an_identifier_unknown_to_linear_has_only_citing_issues(self):
+        post, _ = self.post(None, [[node("ABC-22", description="ABC-12")]])
+        found = linear_api.linked_issues(post, "ABC-12", "2026-11-30T12:00:00Z")
+        self.assertEqual([(i["identifier"], i["related"]) for i in found], [("ABC-22", False)])
+
+
 if __name__ == "__main__":
     unittest.main()

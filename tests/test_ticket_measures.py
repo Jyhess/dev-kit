@@ -1,5 +1,6 @@
 """Tests of scripts/ticket_measures.py with fake transcripts, a fake GitHub and small git repositories."""
 
+import io
 import json
 import subprocess
 import sys
@@ -7,6 +8,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -88,6 +90,22 @@ class FakeGitHub:
         return self.issues
 
 
+class FakeLinear:
+    """The Linear issues linked to each ticket, as `linear_api.linked_issues` gives them; None: no key."""
+
+    def __init__(self, linked=None):
+        self.linked, self.asked = linked, []
+
+    def linked_issues(self, ticket, since):
+        self.asked.append(ticket)
+        return None if self.linked is None else self.linked.get(ticket, [])
+
+
+def linear_issue(identifier, related=False, description="", labels=("Bug",), created="2026-12-01T00:00:00.000Z"):
+    return {"identifier": identifier, "createdAt": created, "description": description, "labels": list(labels),
+            "related": related}
+
+
 def issue(body, created="2026-12-01T00:00:00Z", labels=()):
     return {"body": body, "createdAt": created, "labels": [{"name": n} for n in labels]}
 
@@ -119,8 +137,35 @@ class UpdateTest(unittest.TestCase):
             {"branch": "34-other", "at": "2026-11-30T12:00:00", "exit": 0, "cpu_s": 99.0}])
         self.today = datetime(2026, 12, 2, tzinfo=timezone.utc)
 
-    def update(self, github, points=None):
-        return tm.update(self.history, github, self.tmp, self.sessions, points or {}, 50, self.today)
+    def update(self, github, points=None, linear=None):
+        return tm.update(self.history, github, linear or FakeLinear({}), self.tmp, self.sessions, points or {}, 50,
+                         self.today)
+
+    def linear_row(self, linked):
+        self.history.unlink(missing_ok=True)
+        linear = FakeLinear(linked)
+        [row] = self.update(FakeGitHub([pr(42, branch="abc-12-login", closing=None)]), linear=linear)
+        self.assertEqual(row["ticket"], "ABC-12")
+        return row
+
+    def test_a_linear_bug_related_or_citing_the_ticket_after_the_merge_is_counted(self):
+        self.assertEqual(self.linear_row({"ABC-12": [linear_issue("ABC-20", related=True)]})["bugs_after_merge"], 1)
+        self.assertEqual(self.linear_row({"ABC-12": [linear_issue("ABC-21", description="Since ABC-12, …",
+                                                                  labels=("bug",))]})["bugs_after_merge"], 1)
+
+    def test_a_linear_issue_not_a_bug_before_the_merge_or_citing_another_ticket_is_not_counted(self):
+        linked = [linear_issue("ABC-30", related=True, labels=("Feature",)),
+                  linear_issue("ABC-31", related=True, created="2026-11-29T00:00:00.000Z"),
+                  linear_issue("ABC-32", description="After ABC-120")]
+        self.assertEqual(self.linear_row({"ABC-12": linked})["bugs_after_merge"], 0)
+
+    def test_without_a_linear_key_the_bugs_of_a_linear_ticket_are_unknown(self):
+        self.assertIsNone(self.linear_row(None)["bugs_after_merge"])
+
+    def test_a_github_ticket_never_asks_linear(self):
+        linear = FakeLinear(None)
+        [row] = self.update(FakeGitHub([pr(40)], [issue("#33", labels=["bug"])]), linear=linear)
+        self.assertEqual((row["bugs_after_merge"], linear.asked), (1, []))
 
     def test_a_merged_pr_gets_the_measures_of_its_own_sessions_and_runs(self):
         bugs = [issue("Fixes after #33\n## Steps to reproduce\n1."), issue("See #33", labels=["bug"]),
@@ -156,6 +201,23 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(rows[0]["bugs_after_merge"], 0)  # merged before the refresh window
         self.assertEqual(rows[1]["bugs_after_merge"], 1)
         self.assertEqual(rows[1]["quota_units_per_point"], 500)
+
+
+class LinearTest(unittest.TestCase):
+    def test_without_a_key_one_warning_names_it_and_the_bugs_are_unknown(self):
+        err = io.StringIO()
+        linear = tm.Linear(None, err)
+        self.assertIsNone(linear.linked_issues("ABC-12", "2026-11-30T12:00:00Z"))
+        self.assertIsNone(linear.linked_issues("ABC-13", "2026-11-30T12:00:00Z"))
+        self.assertEqual(err.getvalue().count("Linear bugs not counted"), 1)
+        self.assertIn("LINEAR_API_KEY", err.getvalue())
+
+    def test_a_linear_error_stops_update_with_its_message(self):
+        class Failing(FakeLinear):
+            def linked_issues(self, ticket, since):
+                raise tm.linear_api.LinearError("Linear API unreachable: timed out")
+        with tempfile.TemporaryDirectory() as tmp,                 mock.patch.object(tm, "GitHub", lambda repo: FakeGitHub([pr(42, branch="abc-12-x", closing=None)])),                 mock.patch.object(tm, "Linear", lambda key, err: Failing()),                 self.assertRaisesRegex(SystemExit, "unreachable"):
+            tm.main(["--measures", tmp, "--project", "p", "update", "--root", tmp])
 
 
 class TicketTest(unittest.TestCase):
