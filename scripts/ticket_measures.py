@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""Measure each merged ticket from its own sessions and pull request, and flag the measures outside their usual spread.
+
+    python3 scripts/ticket_measures.py update [--points 33=3 ...] [--limit 50]   # add the merged PRs missing
+    python3 scripts/ticket_measures.py report [--last 10] [--json]               # measures and flags
+    python3 scripts/ticket_measures.py run-tests < command                       # pre-push: tests CPU time
+
+`update` adds one row per merged pull request of the current repository missing
+from the history, and refreshes the bugs of the rows merged in the last
+BUG_REFRESH_DAYS days. A ticket's sessions are the Claude Code transcripts
+(`~/.claude/projects`) that ran on its branch at least once; its tokens (quota
+units of `token_usage.py`) and the user's interventions (human messages and
+answers to questions) come from them. Review rounds, pushes after the opening
+and bugs after the merge come from GitHub (`gh`); the tests' CPU time from the
+pre-push runs recorded by `run-tests`; the tests per layer are counted in the
+merge commit.
+
+The history lives in the journal clone, `<journal>/measures/<project>/`
+(`tickets.jsonl`, one row per pull request; `tests-<machine>.jsonl`, one row per
+pre-push run), committed by the journal's hourly sync. No measure is a target:
+`report` gives each measure's usual spread (median and MAD of the SPREAD_WINDOW
+previous tickets) and flags a value farther than SPREAD_MADS MADs from the
+median; it sets no goal. `run-tests` reads a shell command on stdin, runs it with
+`sh`, records the CPU time of its whole process tree for the current branch (no
+record without a journal clone, as in CI) and exits with its exit code.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts"))
+import git_paths  # noqa: E402
+import token_usage  # noqa: E402
+
+# Provisional values (see the PR's "Values to validate").
+SPREAD_WINDOW = 20      # previous tickets the usual spread is computed on
+SPREAD_MADS = 3         # a value farther than this many MADs from the median is outside the usual spread
+MIN_HISTORY = 5         # below this many previous values, no flag
+SPREAD_FLOOR = 0.1      # the MAD counts as at least this share of the median: a constant history flags no small change
+BUG_REFRESH_DAYS = 30   # rows merged since then get their bugs counted again
+SESSION_LOOKBACK_DAYS = 30  # transcripts older than this before the PR opened are not read
+UPDATE_LIMIT = 50       # merged PRs read by one update
+REPORT_LAST = 10        # tickets shown by report
+
+MEASURES = ("quota_units", "quota_units_per_point", "user_interventions", "sessions", "review_rounds",
+            "pushes_after_open", "bugs_after_merge", "tests_cpu_s", "tests")
+INDICATORS = {"tests_cpu_s", "tests"}  # never an alarm alone
+REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
+BUG_HEADINGS = ("## Steps to reproduce", "## Étapes pour reproduire")
+TICKET_IN_BRANCH = re.compile(r"(?:^|/)([A-Za-z][A-Za-z0-9]*-\d+|\d+)-")
+TEST_PATTERN = r"^\s*(async\s+)?def test_|@Test\b|\[(Fact|Theory|Test|TestMethod)\b|#\[test\]|^\s*(it|test)\("
+TEST_DIRS = {"test", "tests", "Tests", "spec", "__tests__"}
+CREATE_SUSPENDED = 0x4
+GIT_TIMEOUT_S = 60
+GH_TIMEOUT_S = 120
+
+
+# --- Sessions ---------------------------------------------------------------------------------------------------
+
+@dataclass
+class SessionFacts:
+    path: Path
+    branches: set = field(default_factory=set)
+    interventions: int = 0
+
+
+def facts_of(path: Path) -> SessionFacts:
+    """Branches a transcript ran on, and the user's interventions in it."""
+    facts = SessionFacts(path)
+    questions: set = set()
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if rec.get("gitBranch"):
+                facts.branches.add(rec["gitBranch"])
+            content = (rec.get("message") or {}).get("content")
+            if rec.get("type") == "assistant" and isinstance(content, list):
+                questions.update(b.get("id") for b in content if isinstance(b, dict) and b.get("type") == "tool_use"
+                                 and b.get("name") == "AskUserQuestion")
+            elif rec.get("type") == "user" and not rec.get("isMeta"):
+                if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result"
+                                                     and b.get("tool_use_id") in questions for b in content):
+                    facts.interventions += 1
+                elif (rec.get("origin") or {}).get("kind") == "human" \
+                        and REMINDER.sub("", token_usage.text_of(content)).strip():
+                    facts.interventions += 1
+    return facts
+
+
+def sessions_by_branch(root: Path, since: datetime | None) -> dict[str, list[SessionFacts]]:
+    out: dict[str, list[SessionFacts]] = {}
+    for path in sorted(root.glob("*/*.jsonl")):
+        if since and datetime.fromtimestamp(path.stat().st_mtime, timezone.utc) < since:
+            continue
+        facts = facts_of(path)
+        for branch in facts.branches:
+            out.setdefault(branch, []).append(facts)
+    return out
+
+
+# --- GitHub and git ---------------------------------------------------------------------------------------------
+
+class GitHub:
+    """The pull requests and issues of the repository in `repo`, through `gh`."""
+
+    def __init__(self, repo: Path):
+        self.repo = repo
+
+    def _gh(self, *args) -> object:
+        result = subprocess.run(["gh", *args], cwd=self.repo, capture_output=True, text=True, encoding="utf-8",
+                                stdin=subprocess.DEVNULL, timeout=GH_TIMEOUT_S)
+        if result.returncode != 0:
+            raise RuntimeError(f"gh {' '.join(args[:3])}: {result.stderr.strip()}")
+        return json.loads(result.stdout or "null")
+
+    def merged_prs(self, limit: int) -> list[dict]:
+        return self._gh("pr", "list", "--state", "merged", "--limit", str(limit), "--json",
+                        "number,title,headRefName,createdAt,mergedAt,mergeCommit,closingIssuesReferences")
+
+    def reviews(self, number: int) -> list[dict]:
+        return self._gh("pr", "view", str(number), "--json", "reviews")["reviews"]
+
+    def timeline(self, number: int) -> list[dict]:
+        pages = self._gh("api", "--paginate", "--slurp", f"repos/{{owner}}/{{repo}}/issues/{number}/timeline")
+        return [event for page in pages for event in page]
+
+    def issues_citing(self, ticket: str, since: str) -> list[dict]:
+        ref = f"#{ticket}" if ticket.isdigit() else ticket
+        return self._gh("issue", "list", "--state", "all", "--limit", "100", "--search",
+                        f'"{ref}" in:body created:>={since[:10]}', "--json", "number,body,labels,createdAt")
+
+
+def count_tests(repo: Path, sha: str) -> dict[str, int] | None:
+    """Test functions per layer (the folder under the tests folder) in commit `sha`; None when it is not here."""
+    result = subprocess.run(["git", "-C", str(repo), "grep", "-c", "-E", TEST_PATTERN, sha, "--"],
+                            capture_output=True, text=True, encoding="utf-8", timeout=GIT_TIMEOUT_S)
+    if result.returncode not in (0, 1):
+        return None
+    out: Counter = Counter()
+    for line in result.stdout.splitlines():
+        _, path, count = line.split(":", 2) if line.count(":") >= 2 else ("", "", "0")
+        layer = layer_of(path)
+        if layer:
+            out[layer] += int(count)
+    return dict(sorted(out.items()))
+
+
+def layer_of(path: str) -> str | None:
+    """`tests/domain/test_x.py` is `domain`, `tests/test_x.py` is `tests`; a file outside a tests folder, None."""
+    parts = path.split("/")
+    for i, part in enumerate(parts[:-1]):
+        if part in TEST_DIRS or part.endswith(".Tests"):
+            return parts[i + 1] if i + 2 < len(parts) else part
+    return None
+
+
+# --- Measures ---------------------------------------------------------------------------------------------------
+
+def ticket_of(pr: dict) -> str:
+    closing = pr.get("closingIssuesReferences") or []
+    if closing:
+        return str(closing[0]["number"])
+    match = TICKET_IN_BRANCH.search(pr.get("headRefName") or "")
+    return match.group(1).upper() if match and not match.group(1).isdigit() else (match.group(1) if match
+                                                                                  else f"PR{pr['number']}")
+
+
+def is_bug(issue: dict, ticket: str) -> bool:
+    body = issue.get("body") or ""
+    ref = re.compile(rf"#{ticket}\b" if ticket.isdigit() else rf"\b{re.escape(ticket)}\b", re.I)
+    labelled = any(label.get("name", "").lower() == "bug" for label in issue.get("labels") or [])
+    return bool(ref.search(body)) and (labelled or any(h in body for h in BUG_HEADINGS))
+
+
+def pushes_after_open(timeline: list[dict], opened: str) -> int:
+    """New commits and force pushes on the branch after the PR opened: each is a round trip."""
+    n = 0
+    for event in timeline:
+        if event.get("event") == "head_ref_force_pushed":
+            n += 1
+        elif event.get("event") == "committed" and ((event.get("committer") or {}).get("date") or "") > opened:
+            n += 1
+    return n
+
+
+def last_tests_run(runs: list[dict], branch: str) -> dict | None:
+    passed = [r for r in runs if r.get("branch") == branch and r.get("exit") == 0]
+    return max(passed, key=lambda r: r.get("at", "")) if passed else None
+
+
+def measure(pr: dict, sessions: list[SessionFacts], github, runs: list[dict], tests: dict | None,
+            points: float | None) -> dict:
+    ticket = ticket_of(pr)
+    units = 0.0
+    for facts in sessions:
+        s = token_usage.read_session(facts.path)
+        units += s.usage.units if s else 0
+    run = last_tests_run(runs, pr["headRefName"])
+    row = {"ticket": ticket, "pr": pr["number"], "title": pr.get("title", ""), "branch": pr["headRefName"],
+           "merged": pr["mergedAt"], "points": points,
+           # No session on this machine: nothing measured, rather than zeros that would skew the spread.
+           "sessions": len(sessions) or None, "quota_units": round(units) if sessions else None,
+           "quota_units_per_point": round(units / points) if points and sessions else None,
+           "user_interventions": sum(f.interventions for f in sessions) if sessions else None,
+           "review_rounds": sum(1 for r in github.reviews(pr["number"]) if r.get("state") != "PENDING"),
+           "pushes_after_open": pushes_after_open(github.timeline(pr["number"]), pr["createdAt"]),
+           "bugs_after_merge": None,
+           "tests_cpu_s": run["cpu_s"] if run else None,
+           "tests_per_layer": tests,
+           "tests": sum(tests.values()) if tests else None}
+    return refresh_bugs(row, github)
+
+
+def refresh_bugs(row: dict, github) -> dict:
+    issues = github.issues_citing(row["ticket"], row["merged"])
+    row["bugs_after_merge"] = sum(1 for i in issues if i.get("createdAt", "") >= row["merged"]
+                                  and is_bug(i, row["ticket"]))
+    return row
+
+
+# --- Usual spread -----------------------------------------------------------------------------------------------
+
+def median(values: list[float]) -> float:
+    s = sorted(values)
+    mid = len(s) // 2
+    return s[mid] if len(s) % 2 else (s[mid - 1] + s[mid]) / 2
+
+
+def spread(values: list[float]) -> tuple[float, float] | None:
+    """(median, MAD floored at SPREAD_FLOOR of the median) of the values; None below MIN_HISTORY values."""
+    if len(values) < MIN_HISTORY:
+        return None
+    m = median(values)
+    return m, max(median([abs(v - m) for v in values]), SPREAD_FLOOR * abs(m))
+
+
+def flags(rows: list[dict], index: int) -> dict[str, dict]:
+    """The measures of `rows[index]` outside the usual spread of the SPREAD_WINDOW rows merged before it."""
+    row = rows[index]
+    out = {}
+    for name in MEASURES:
+        value = row.get(name)
+        if value is None:
+            continue
+        past = [r[name] for r in rows[max(0, index - SPREAD_WINDOW):index] if r.get(name) is not None]
+        usual = spread(past)
+        if usual is None:
+            continue
+        m, mad = usual
+        low, high = m - SPREAD_MADS * mad, m + SPREAD_MADS * mad
+        if not low <= value <= high:
+            out[name] = {"value": value, "median": m, "low": low, "high": high, "indicator": name in INDICATORS}
+    return out
+
+
+# --- History ----------------------------------------------------------------------------------------------------
+
+def journal_dir() -> Path | None:
+    """The journal clone: `journal` of `~/.dev-journal/config.json`, else `dev-journal` beside the dev-kit clone."""
+    try:
+        configured = json.loads((Path.home() / ".dev-journal" / "config.json").read_text(encoding="utf-8")).get("journal")
+    except (OSError, ValueError):
+        configured = None
+    folder = Path(configured) if configured else (git_paths.main_clone(ROOT) or ROOT).parent / "dev-journal"
+    return folder if folder.is_dir() else None
+
+
+def project_name(repo: Path) -> str:
+    return (git_paths.main_clone(repo) or repo).name
+
+
+def read_rows(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
+def write_rows(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = sorted(rows, key=lambda r: r["merged"])
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+
+def tests_runs(folder: Path) -> list[dict]:
+    return [r for path in sorted(folder.glob("tests-*.jsonl")) for r in read_rows(path)]
+
+
+def update(history: Path, github, repo: Path, sessions_root: Path, points: dict[str, float], limit: int,
+           today: datetime) -> list[dict]:
+    """Add the merged PRs missing from the history, refresh recent bugs and the given points; the new rows."""
+    rows = read_rows(history)
+    known = {r["pr"] for r in rows}
+    missing = [pr for pr in github.merged_prs(limit) if pr["number"] not in known]
+    added = []
+    if missing:
+        oldest = min(token_usage.parse_time(pr["createdAt"]) for pr in missing)
+        by_branch = sessions_by_branch(sessions_root, oldest - timedelta(days=SESSION_LOOKBACK_DAYS))
+        runs = tests_runs(history.parent)
+        for pr in missing:
+            sha = (pr.get("mergeCommit") or {}).get("oid")
+            added.append(measure(pr, by_branch.get(pr["headRefName"], []), github, runs,
+                                 count_tests(repo, sha) if sha else None, points.get(ticket_of(pr))))
+    recent = (today - timedelta(days=BUG_REFRESH_DAYS)).isoformat()
+    for row in rows:
+        if row["merged"] >= recent:
+            refresh_bugs(row, github)
+        if row["ticket"] in points:
+            row["points"] = points[row["ticket"]]
+            units = row.get("quota_units")
+            row["quota_units_per_point"] = round(units / row["points"]) if row["points"] and units else None
+    write_rows(history, rows + added)
+    return added
+
+
+# --- Report -----------------------------------------------------------------------------------------------------
+
+def report(rows: list[dict], last: int) -> str:
+    rows = sorted(rows, key=lambda r: r["merged"])
+    if not rows:
+        return "No ticket measured yet."
+    lines = ["| ticket | PR | merged | " + " | ".join(MEASURES) + " |", "|---" * (len(MEASURES) + 3) + "|"]
+    notes = []
+    for i in range(max(0, len(rows) - last), len(rows)):
+        row, out = rows[i], flags(rows, i)
+        cells = []
+        for name in MEASURES:
+            value = row.get(name)
+            cell = "" if value is None else str(value)
+            cells.append(f"**{cell}** ⚠" if name in out else cell)
+            if name in out:
+                f = out[name]
+                kind = "indicator" if f["indicator"] else "measure"
+                notes.append(f"- {row['ticket']} {name} = {value}: outside the usual spread "
+                             f"[{f['low']:g}, {f['high']:g}] (median {f['median']:g}), {kind}.")
+        lines.append(f"| {row['ticket']} | {row['pr']} | {row['merged'][:10]} | " + " | ".join(cells) + " |")
+    if notes:
+        lines += ["", "Outside the usual spread (to understand, not a target):"] + notes
+    return "\n".join(lines)
+
+
+# --- Tests CPU time ---------------------------------------------------------------------------------------------
+
+class _Accounting(ctypes.Structure):
+    _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
+                ("ThisPeriodTotalUserTime", ctypes.c_int64), ("ThisPeriodTotalKernelTime", ctypes.c_int64),
+                ("TotalPageFaultCount", ctypes.c_uint32), ("TotalProcesses", ctypes.c_uint32),
+                ("ActiveProcesses", ctypes.c_uint32), ("TotalTerminatedProcesses", ctypes.c_uint32)]
+
+
+def run_with_cpu(command: list[str]) -> tuple[int, float]:
+    """Run `command`; its exit code and the CPU seconds (user + system) of its whole process tree."""
+    if os.name != "nt":
+        import resource
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
+        code = subprocess.run(command).returncode
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return code, (after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)
+    # Windows: a job object sums the CPU time of every process started in it.
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = ctypes.c_void_p
+    job = kernel.CreateJobObjectW(None, None)
+    # The app execution aliases of WindowsApps (python3) start their program outside the job: try them last.
+    paths = os.environ.get("PATH", "").split(os.pathsep)
+    env = dict(os.environ, PATH=os.pathsep.join(sorted(paths, key=lambda p: "WindowsApps" in p)))
+    # Started suspended, so that it is in the job before it can start any child.
+    process = subprocess.Popen(command, creationflags=CREATE_SUSPENDED, env=env)
+    handle = ctypes.c_void_p(int(process._handle))
+    kernel.AssignProcessToJobObject(ctypes.c_void_p(job), handle)
+    ctypes.WinDLL("ntdll").NtResumeProcess(handle)
+    code = process.wait()
+    info = _Accounting()
+    kernel.QueryInformationJobObject(ctypes.c_void_p(job), 1, ctypes.byref(info), ctypes.sizeof(info), None)
+    kernel.CloseHandle(ctypes.c_void_p(job))
+    return code, (info.TotalUserTime + info.TotalKernelTime) / 1e7
+
+
+def machine_name() -> str:
+    try:
+        name = json.loads((Path.home() / ".dev-journal" / "config.json").read_text(encoding="utf-8")).get("machine")
+    except (OSError, ValueError):
+        name = None
+    return re.sub(r"[^\w.-]", "_", name or platform.node() or "machine")
+
+
+def current(repo: Path) -> tuple[str, str]:
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+                              encoding="utf-8", timeout=GIT_TIMEOUT_S).stdout.strip()
+    return git("rev-parse", "--abbrev-ref", "HEAD"), git("rev-parse", "HEAD")
+
+
+def run_tests(script: str, repo: Path, folder: Path | None, clock=time.time) -> int:
+    code, cpu = run_with_cpu(["sh", "-c", script])
+    if folder is not None:
+        branch, sha = current(repo)
+        path = folder / f"tests-{machine_name()}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.fromtimestamp(clock(), timezone.utc).isoformat(timespec="seconds")
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"branch": branch, "sha": sha, "at": stamp, "exit": code, "cpu_s": round(cpu, 2)}) + "\n")
+    return code
+
+
+# --- Command line -----------------------------------------------------------------------------------------------
+
+def parse_points(values: list[str]) -> dict[str, float]:
+    out = {}
+    for value in values:
+        ticket, _, n = value.partition("=")
+        try:
+            out[ticket.strip().upper().lstrip("#")] = float(n)
+        except ValueError:
+            sys.exit(f"--points {value}: expected <ticket>=<points>")
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--project", help="folder of the history in the journal, default the main clone's name")
+    parser.add_argument("--measures", type=Path, help=argparse.SUPPRESS)  # tests: instead of <journal>/measures
+    sub = parser.add_subparsers(dest="command", required=True)
+    up = sub.add_parser("update", help="add the merged PRs missing from the history")
+    up.add_argument("--points", action="append", default=[], metavar="TICKET=N")
+    up.add_argument("--limit", type=int, default=UPDATE_LIMIT)
+    up.add_argument("--root", type=Path, default=Path.home() / ".claude" / "projects")
+    rep = sub.add_parser("report", help="measures of the last tickets and those outside their usual spread")
+    rep.add_argument("--last", type=int, default=REPORT_LAST)
+    rep.add_argument("--json", action="store_true")
+    sub.add_parser("run-tests", help="run the shell command read on stdin and record its CPU time")
+    args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    measures = args.measures or (journal_dir() / "measures" if journal_dir() else None)
+    folder = measures / (args.project or project_name(args.repo)) if measures else None
+    if args.command == "run-tests":
+        return run_tests(sys.stdin.read(), args.repo, folder)
+    if folder is None:
+        sys.exit("no journal clone: set `journal` in ~/.dev-journal/config.json")
+    history = folder / "tickets.jsonl"
+    if args.command == "update":
+        try:
+            added = update(history, GitHub(args.repo), args.repo, args.root, parse_points(args.points), args.limit,
+                           datetime.now(timezone.utc))
+        except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            sys.exit(str(exc))
+        print(f"{len(added)} ticket(s) added to {history}; the journal's hourly sync pushes it.")
+        print(report(read_rows(history), max(len(added), 1)))
+        return 0
+    rows = sorted(read_rows(history), key=lambda r: r["merged"])
+    if args.json:
+        print(json.dumps([dict(r, outside=flags(rows, i)) for i, r in enumerate(rows)][-args.last:], indent=1,
+                         ensure_ascii=False))
+    else:
+        print(report(rows, args.last))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

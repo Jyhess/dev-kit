@@ -38,6 +38,11 @@ class DevJournalTest(unittest.TestCase):
         self.start = dev_journal.now() - dt.timedelta(hours=1)
         self.end = dev_journal.now() + dt.timedelta(hours=1)
 
+    def test_sync_adds_the_ticket_measures_once_there_are_some(self):
+        self.assertEqual(dev_journal.sync_paths(self.journal), ["journal"])
+        (self.journal / "measures").mkdir()
+        self.assertEqual(dev_journal.sync_paths(self.journal), ["journal", "measures"])
+
     def two_clones(self):
         """A bare remote with two clones standing for the two machines."""
         remote = self.dev / "remote" / "sample.git"

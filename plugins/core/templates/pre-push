@@ -9,4 +9,11 @@ DEV_KIT="$$(python3 -c 'import json, pathlib; print(json.loads((pathlib.Path.hom
 if [ -f "$$DEV_KIT/plugins/core/scripts/private_words.py" ]; then
   python3 "$$DEV_KIT/plugins/core/scripts/private_words.py" $${1:+--stdin-refs --remote $$1}
 fi
+# dev-kit records the verification's CPU time for the branch in the journal clone (scripts/ticket_measures.py).
+if [ -f "$$DEV_KIT/scripts/ticket_measures.py" ]; then
+  python3 "$$DEV_KIT/scripts/ticket_measures.py" run-tests <<'VERIFY'
 ${verify}
+VERIFY
+else
+  ${verify}
+fi
