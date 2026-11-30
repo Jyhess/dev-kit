@@ -1,6 +1,6 @@
 # Autonomy over the architecture
 
-The AI defines and evolves each project's architecture alone, checked by a review agent. The user sets the goals and steps in only on a costly-to-undo disagreement, on a measure alarm that one attempt did not fix, and in a weekly review. The rules are the "Ticket work" section of `plugins/core/rules/shared-rules.md`.
+The AI defines and evolves each project's architecture alone, checked by a review agent. The user sets the goals and steps in only on a costly-to-undo disagreement, on a measure alarm that one attempt did not fix, and in a weekly review. The rules are the "Ticket work" and "Architecture review" sections of `plugins/core/rules/shared-rules.md`; the review agent is `plugins/core/agents/architecture-reviewer.md`.
 
 | Decision | Reason |
 |---|---|
@@ -13,3 +13,9 @@ The AI defines and evolves each project's architecture alone, checked by a revie
 | Preparing and cleaning up take about 15 to 20 % of a ticket, not measured | an order of size bounds them without a target to hold; a larger improvement becomes a ticket of its own, prioritised like the others |
 | Goal order: no regression, easy next change, fast tests, runtime performance, the ticket's cost | conflicts are settled without the user; an easy next change keeps the AI cheap in tokens and time, and the ticket's cost is already bounded by the share |
 | A test is weakened to go faster only in the user's periodic review, with their agreement | weakening a test is the cheapest way to pass a ticket and the hardest regression to see |
+| The review agent starts from a fresh context, given the subject and never the author's arguments | an agent handed the author's reasoning tends to confirm it |
+| It reviews the approach before the prepare commit and the whole diff after the clean-up commit, only when files, public types or dependencies between components change | acting is cheapest before the code exists, and the clean-up is the last moment before the change settles; other changes cannot move the architecture |
+| One answer per review question, with evidence and a verdict; then candidate criteria | a general opinion cannot be checked; a defect no question covers becomes a new question, and later a check |
+| Two rounds of dialogue, then a reversible disagreement follows the reviewer, marked contested in the decision log | an unbounded debate costs more than undoing a reversible choice; the weekly review settles the contested ones |
+| A disagreement costly to undo (file format, protocol, public split) or loosening a check goes to the user | these are the choices an AI cannot cheaply take back |
+| A decision log of one line per architecture decision, in the project | the weekly review reads it, and the reviewer does not reopen a decision without a new fact |

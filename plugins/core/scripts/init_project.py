@@ -36,7 +36,8 @@ repository without code, such as a wiki: no Design section and no docs/design/ p
 entries or connector names the project uses and keeps, e.g. ["mcp__Claude_Browser"];
 the "linear" connector is kept when tracking is "linear"); architecture ({"stack": "dotnet", "rust", "kotlin", "python" or "js", inferred
 from *.csproj, a Cargo workspace, a Gradle build, pyproject.toml, or package.json / JS-TS sources when absent, and the stack's
-fields}: the architecture file,
+fields}: the architecture file, docs/architecture.md with an empty `## Review questions` section and the
+decision log docs/architecture/decisions.md (read by the core agent architecture-reviewer),
 .github/scripts/architecture.py appended to verify, the Architecture section of AGENTS.md;
 a note and none of them when the stack's project or package is not found).
 - dotnet: {"project": test csproj, "main": main csproj, default project,
@@ -125,6 +126,10 @@ LINEAR_CONNECTOR = "linear"  # connector name kept for projects tracked in Linea
 LANGUAGE_NAMES = {"fr": "French", "en": "English"}
 # Label prefix of the commands that start the program, e.g. "Launch (gui)" (shared rule "Manual checks").
 LAUNCH_LABEL = "Launch ("
+# What the core agent architecture-reviewer reads besides the architecture file: its review questions and the decision log.
+ARCHITECTURE_DOCUMENT = "docs/architecture.md"
+DECISION_LOG = "docs/architecture/decisions.md"
+REVIEW_QUESTIONS = "## Review questions"
 INSTRUCTIONS = {
     "wiki_line": "\n- The wiki is in {wiki}.",
     "docs": {"wiki-github": "Documentation lives in the project's GitHub wiki repository.",
@@ -162,6 +167,8 @@ INSTRUCTIONS = {
                            "the slow dependencies (engine, UI, database, network) their component uses: the `slow` "
                            "ones of the architecture file. The architecture checks fail otherwise; see "
                            "`docs/design/tests.md`."),
+    "architecture_review": (f"- Responsibilities, rules and review questions: `{ARCHITECTURE_DOCUMENT}`; architecture "
+                            f"decisions: `{DECISION_LOG}` (shared rules, Architecture review)."),
     "architecture_cycles": ("- The allowed dependencies form no cycle between components: `.github/scripts/architecture.py` "
                             "fails on one that its architecture file does not admit as an `allowed cycle`."),
 }
@@ -226,7 +233,7 @@ def instruction_values(answers: dict) -> dict[str, str]:
         principles=f"{PRINCIPLES_FOLDER}/{PRINCIPLES_PAGES[0]}",
         architecture=p["architecture"][stack_name(architecture)].format(**vars(architecture), check=architecture.check,
                                                           packages=getattr(architecture, "packages", ""))
-        + "\n" + p["architecture_cycles"] + "\n" + p["architecture_tests"]
+        + "\n" + p["architecture_cycles"] + "\n" + p["architecture_tests"] + "\n" + p["architecture_review"]
         if (architecture := answers.get("architecture")) else "",
     )
 
@@ -399,6 +406,23 @@ def plan_principles(target: Path, answers: dict) -> list[Change]:
     return [Change(f"create {PRINCIPLES_FOLDER}/{page}",
                    write(target / PRINCIPLES_FOLDER / page, (TEMPLATES / "design" / page).read_text(encoding="utf-8")))
             for page in PRINCIPLES_PAGES if not (target / PRINCIPLES_FOLDER / page).exists()]
+
+
+def plan_architecture_documents(target: Path, answers: dict) -> tuple[list[Change], list[str]]:
+    """The architecture document, with its review questions, and the decision log; existing files are kept."""
+    if not answers.get("architecture"):
+        return [], []
+    changes, notes = [], []
+    for relative in (ARCHITECTURE_DOCUMENT, DECISION_LOG):
+        path = target / relative
+        if not path.exists():
+            text = (TEMPLATES / "architecture" / Path(relative).name).read_text(encoding="utf-8")
+            changes.append(Change(f"create {relative}", write(path, text)))
+    document = target / ARCHITECTURE_DOCUMENT
+    if document.is_file() and not re.search(rf"(?m)^{REVIEW_QUESTIONS}\s*$", document.read_text(encoding="utf-8")):
+        notes.append(f"{ARCHITECTURE_DOCUMENT} has no `{REVIEW_QUESTIONS}` section: the architecture reviewer asks "
+                     "its generic questions until one is added")
+    return changes, notes
 
 
 def plan_claude_md(target: Path, answers: dict) -> list[Change]:
@@ -1390,7 +1414,8 @@ def plan(target: Path, answers: dict, journal: Path = dev_journal.JOURNAL_REPO,
     merge_notes = plan_auto_merge(answers, repository)
     branch_changes, branch_notes = plan_branch_deletion(target, gh, repository)
     agents_changes, agents_notes = plan_agents_md(target, answers)
-    changes = (plan_git(target, answers) + agents_changes + plan_principles(target, answers)
+    document_changes, document_notes = plan_architecture_documents(target, answers)
+    changes = (plan_git(target, answers) + agents_changes + plan_principles(target, answers) + document_changes
                + plan_claude_md(target, answers)
                + settings + glossary_changes
                + plan_lines(target, ".gitattributes", "gitattributes")
@@ -1404,7 +1429,7 @@ def plan(target: Path, answers: dict, journal: Path = dev_journal.JOURNAL_REPO,
         claude_body = re.sub(r"(?m)^@\S+\s*$", "", claude_file.read_text(encoding="utf-8")).strip()
         if claude_body and not claude_body.startswith("## Claude Code"):
             notes.append("existing CLAUDE.md content was preserved; review it for shared sections that can move to AGENTS.md")
-    return changes, notes + agents_notes + glossary_notes + architecture_notes + merge_notes + branch_notes + label_notes + journal_notes
+    return changes, notes + agents_notes + document_notes + glossary_notes + architecture_notes + merge_notes + branch_notes + label_notes + journal_notes
 
 
 def main() -> None:

@@ -34,7 +34,7 @@ ${commands}
 ## Architecture
 
 ${architecture}
-- Changing these components or their checks is an architecture change, approved by the user beforehand.
+- Changing these components or their checks is an architecture change, reviewed by the core agent `architecture-reviewer` beforehand (shared rules, Architecture review).
 
 ## Verification
 

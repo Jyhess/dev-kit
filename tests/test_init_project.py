@@ -678,7 +678,7 @@ class InitProjectTest(unittest.TestCase):
         self.assertIn("`docs/architecture.puml`", agents)
         self.assertIn("`Shop.Tests/ArchitectureTest.cs`", agents)
         self.assertIn("no cycle between components", agents)
-        self.assertIn("approved by the user", agents)
+        self.assertIn("`architecture-reviewer`", agents)
         self.assertIn(check, agents)
 
     def test_single_project_with_tests_in_a_folder(self):
@@ -746,6 +746,24 @@ class InitProjectTest(unittest.TestCase):
         self.assertNotIn("## Architecture", self.read("AGENTS.md"))
         self.assertNotIn("architecture.py", self.read(".githooks/pre-push"))
 
+    def test_architecture_gets_review_questions_and_a_decision_log(self):
+        self.apply({**ANSWERS, "architecture": self.dotnet_project()})
+        self.assertIn("\n## Review questions\n", self.read("docs/architecture.md"))
+        self.assertIn("contested", self.read("docs/architecture/decisions.md"))
+        agents = self.read("AGENTS.md")
+        self.assertIn("review questions: `docs/architecture.md`", agents)
+        self.assertIn("`docs/architecture/decisions.md`", agents)
+
+    def test_existing_architecture_document_is_kept_with_a_note_without_review_questions(self):
+        answers = {**ANSWERS, "architecture": self.dotnet_project()}
+        (self.project / "docs").mkdir()
+        (self.project / "docs" / "architecture.md").write_text("# Own architecture\n", encoding="utf-8")
+        _, notes = self.plan(answers)
+        self.apply(answers)
+        self.assertEqual(self.read("docs/architecture.md"), "# Own architecture\n")
+        self.assertTrue(any("no `## Review questions` section" in n for n in notes))
+        self.assertTrue((self.project / "docs" / "architecture" / "decisions.md").is_file())
+
     def test_no_architecture_answer_means_no_section(self):
         self.dotnet_project()
         changes, _ = self.apply()
@@ -785,7 +803,7 @@ class InitProjectTest(unittest.TestCase):
         self.assertIn("`.importlinter`", agents)
         self.assertIn("package `shop`", agents)
         self.assertIn("`uv run python .github/scripts/architecture.py --write`", agents)
-        self.assertIn("approved by the user", agents)
+        self.assertIn("`architecture-reviewer`", agents)
         self.assertNotIn("ArchUnitNET", agents)
 
     def test_written_contracts_header_is_read_by_the_script(self):
@@ -912,7 +930,7 @@ class InitProjectTest(unittest.TestCase):
         self.assertIn("crates of the Cargo workspace", agents)
         self.assertIn("`<<restricted>>`", agents)
         self.assertIn("`python3 .github/scripts/architecture.py --write`", agents)
-        self.assertIn("approved by the user", agents)
+        self.assertIn("`architecture-reviewer`", agents)
         self.assertNotIn("ArchUnitNET", agents)
 
     def test_stack_is_inferred_from_the_workspace_only(self):
@@ -1020,7 +1038,7 @@ class InitProjectTest(unittest.TestCase):
         self.assertIn("Components (each package right under `com.meteo.app`)", agents)
         self.assertIn(f"`{test}` (ArchUnit, with the unit tests: `./gradlew :app:testDebugUnitTest`)", agents)
         self.assertIn("- Declare dependencies in the version catalog `gradle/libs.versions.toml`", agents)
-        self.assertIn("approved by the user", agents)
+        self.assertIn("`architecture-reviewer`", agents)
         _, again = self.plan({**ANSWERS, "architecture": {"stack": "kotlin"}})
         self.assertFalse(any("architecture" in c.description or "gradle" in c.description for c in _), _)
 
@@ -1148,7 +1166,7 @@ class InitProjectTest(unittest.TestCase):
         agents = self.read("AGENTS.md")
         self.assertIn("`docs/architecture.json`, checked with dependency-cruiser", agents)
         self.assertIn("`python3 .github/scripts/architecture.py --write`", agents)
-        self.assertIn("approved by the user", agents)
+        self.assertIn("`architecture-reviewer`", agents)
 
     def test_js_sources_without_package_json_get_one_and_the_stack_is_inferred(self):
         self.js_project(package=False, files=("src/content.js", "options/options.js", "test/parser.test.js"))

@@ -31,6 +31,12 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 
 - Anything deliberately left incomplete or simplified is written where it applies (README, doc, comment, or a TODO, the only line that may cite a ticket, removed when that ticket is resolved) and listed at the end of the task and in the PR; their tickets are created with the user's agreement.
 
+## Architecture review
+
+- A task that adds a file, a public type or a dependency between components, or moves code between components, calls the core agent `architecture-reviewer` (outside Claude Code: a fresh sub-agent given `plugins/core/agents/architecture-reviewer.md`) twice: on its approach before the prepare commit, and on the whole diff after the clean-up commit (Ticket work); give it the subject, never your arguments.
+- Answer its findings, two rounds at most; then a reversible disagreement follows its verdict and goes to the decision log marked `contested`; one costly to undo (file format, protocol, public split) or loosening a check stops the task and goes to the user.
+- Each architecture decision of the task is one line of the project's decision log (`docs/architecture/decisions.md` by default), in the task's commits.
+
 ## Manual checks
 
 - The programs of a project are its `## Commands` lines labelled `Launch (gui)`, `Launch (terminal)` or `Launch (web <port>)`.
