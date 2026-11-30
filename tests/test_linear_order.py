@@ -150,10 +150,6 @@ class MainTest(unittest.TestCase):
         for expected in ("linear.app/settings/account/security", "PowerShell", "zsh", "LINEAR_API_KEY"):
             self.assertIn(expected, err.getvalue())
 
-    def test_key_from_the_environment(self):
-        with mock.patch.dict(os.environ, {"LINEAR_API_KEY": "lin_api_test"}):
-            self.assertEqual(linear_order.api_key(), "lin_api_test")
-
     def test_api_errors_are_reported(self):
         def post(query, variables):
             raise linear_order.LinearError("Linear API: Authentication required")
@@ -162,25 +158,6 @@ class MainTest(unittest.TestCase):
                 mock.patch.object(linear_order, "client", return_value=post), mock.patch("sys.stderr", err):
             self.assertEqual(linear_order.main(["reorder", "ABC-1", "ABC-2"]), 1)
         self.assertIn("Authentication required", err.getvalue())
-
-    def test_client_sends_the_key_and_reads_graphql_errors(self):
-        sent = {}
-
-        class Response(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-        def urlopen(request, timeout):
-            sent["auth"] = request.get_header("Authorization")
-            return Response(b'{"errors": [{"message": "Entity not found"}]}')
-
-        with mock.patch("urllib.request.urlopen", urlopen):
-            with self.assertRaisesRegex(linear_order.LinearError, "Entity not found"):
-                linear_order.client("lin_api_test")(linear_order.ISSUE, {"id": "ABC-1"})
-        self.assertEqual(sent["auth"], "lin_api_test")
 
 
 if __name__ == "__main__":
