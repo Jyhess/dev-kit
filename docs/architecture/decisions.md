@@ -15,3 +15,6 @@ One line per decision: date, choice, reason.
 - 2026-12-01 A periodic review covers the commits since the git tag `review/<YYYY-MM-DD>`, created and pushed once every decision has an answer — the repository holds the review's position, whatever the tracker.
 - 2026-12-01 A settled contested decision is written back to the log (its `contested` part removed on keep; a new line from the undoing ticket), and a line that only lost its `contested` part is not a new decision — the reviewer must not raise a settled decision again.
 - 2026-12-01 Deferred decisions are carried in the report issue's decision comment, one `- <answer> | <kind> | <subject>` line each, read back by `periodic_review.py deferred` — the tracker comment is the only state shared between two reviews.
+- 2026-12-01 `periodic_review.py` reads PR sections with `sections` and `COMMENT` of the template's `pr_description.py`, and imports the section name `CANDIDATES` from it — one parser and one name for the PR description.
+- 2026-12-01 The `gh` calls of `ticket_measures.py` and `periodic_review.py` go through `plugins/core/scripts/github_api.py` (timeout, no stdin) — one GitHub client, like the Linear one.
+- 2026-12-01 A decision comment line that looks like a decision but does not parse fails `periodic_review.py check` before the tag — a deferred decision must not vanish quietly.

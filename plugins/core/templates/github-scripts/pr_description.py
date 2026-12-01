@@ -57,7 +57,8 @@ REQUIRED = ("What was done", "Test results")
 ARCHITECTURE = "Architecture changes"
 OPTIONAL = {"Manual checks": TO_TEST, "Values to validate": TO_ACKNOWLEDGE, "Assumptions": TO_ACKNOWLEDGE,
             "Known limitations": TO_ACKNOWLEDGE, ARCHITECTURE: TO_REVIEW}
-UNLABELLED = ("Candidate criteria",)  # optional sections that set no label: checked like OPTIONAL, never hold the merge
+CANDIDATES = "Candidate criteria"  # read by core:periodic-review
+UNLABELLED = (CANDIDATES,)  # optional sections that set no label: checked like OPTIONAL, never hold the merge
 NA_ALLOWED = {"Test results"}
 
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)

@@ -17,7 +17,7 @@ SPREAD_WINDOW = 20      # previous tickets the usual spread is computed on
 SPREAD_MADS = 3         # a value farther than this many MADs from the median is outside the usual spread
 MIN_HISTORY = 5         # below this many previous values, no flag
 SPREAD_FLOOR = 0.1      # the MAD counts as at least this share of the median: a constant history flags no small change
-DRIFT_MADS = 1          # provisional: a period median farther than this many MADs from the one before drifts
+DRIFT_MADS = 1          # a period median farther than this many MADs from the one before drifts
 
 
 def median(values: list[float]) -> float:

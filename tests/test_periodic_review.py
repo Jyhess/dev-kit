@@ -86,6 +86,11 @@ class PeriodTest(unittest.TestCase):
         facts = pr.collect(self.repo, "docs/none.md", FakeGitHub([]), datetime(2026, 12, 1, tzinfo=timezone.utc))
         self.assertEqual(facts["decisions"], [])
 
+    def test_reaching_the_pr_limit_is_reported(self):
+        prs = [pull(n, "2026-11-12T08:00:00Z", None) for n in range(pr.PR_LIMIT)]
+        facts = pr.collect(self.repo, LOG, FakeGitHub(prs), datetime(2026, 12, 1, tzinfo=timezone.utc))
+        self.assertTrue(facts["pr_limit_reached"])
+
     def test_a_review_already_tagged_today_is_reported(self):
         git(self.repo, "tag", "review/2026-12-01")
         facts = pr.collect(self.repo, LOG, FakeGitHub([]), datetime(2026, 12, 1, 15, tzinfo=timezone.utc))
@@ -123,6 +128,16 @@ class DeferredTest(unittest.TestCase):
 
     def test_a_line_out_of_the_format_is_ignored(self):
         self.assertEqual(pr.deferred("- defer the rest\nsome text | defer | x\n"), [])
+
+    def test_check_fails_on_a_decision_line_out_of_the_format(self):
+        comment = ("Decisions:\n- defer | measure | sessions drift\n- Reporter | candidate | x\n"
+                   "- undo [#12 a title](https://x/12) | decision | y\n- a plain note\n")
+        self.assertEqual(pr.malformed(comment), ["- Reporter | candidate | x",
+                                                 "- undo [#12 a title](https://x/12) | decision | y"])
+        with mock.patch("sys.stdin", io.StringIO(comment)), mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(pr.main(["check"]), 1)
+        with mock.patch("sys.stdin", io.StringIO("- defer | measure | sessions drift\n")):
+            self.assertEqual(pr.main(["check"]), 0)
 
     def test_the_command_reads_the_comment_on_stdin(self):
         out = io.StringIO()

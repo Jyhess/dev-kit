@@ -232,38 +232,12 @@ class TicketTest(unittest.TestCase):
         self.assertEqual(tm.ticket_of(pr(7, branch="architecture-rules", closing=None)), "PR7")
 
 
-class SpreadTest(unittest.TestCase):
-    def rows(self, values, name="quota_units"):
-        return [{"ticket": str(i), "pr": i, "merged": f"2026-11-{i + 1:02d}", name: v} for i, v in enumerate(values)]
-
-    def test_no_flag_below_the_minimum_history(self):
-        rows = self.rows([10, 11, 12, 10, 500])
-        self.assertEqual(tm.flags(rows, 4), {})
-
-    def test_a_value_outside_median_plus_minus_three_mads_is_flagged_inside_is_not(self):
-        rows = self.rows([100, 110, 90, 105, 95, 100, 130, 200])
-        self.assertEqual(tm.flags(rows, 6), {})  # median 100, MAD 5 floored at 10: [70, 130]
-        flagged = tm.flags(rows, 7)["quota_units"]
-        self.assertEqual((flagged["median"], flagged["high"]), (100, 130))
-
-    def test_a_constant_history_flags_no_small_change(self):
-        rows = self.rows([576] * 6 + [579], name="tests")
-        self.assertEqual(tm.flags(rows, 6), {})
-        rows = self.rows([0] * 6 + [1], name="bugs_after_merge")
-        self.assertIn("bugs_after_merge", tm.flags(rows, 6))
-
-    def test_only_the_window_of_previous_tickets_counts(self):
-        rows = self.rows([1000] * 30 + [100] * tm.SPREAD_WINDOW + [1000])
-        self.assertIn("quota_units", tm.flags(rows, len(rows) - 1))
-
-    def test_tests_are_flagged_as_an_indicator(self):
-        rows = self.rows([10.0] * 6 + [40.0], name="tests_cpu_s")
-        self.assertTrue(tm.flags(rows, 6)["tests_cpu_s"]["indicator"])
+class ReportTest(unittest.TestCase):
+    def test_a_flagged_test_measure_is_reported_as_an_indicator_not_a_target(self):
+        rows = [{"ticket": str(i), "pr": i, "merged": f"2026-11-{i + 1:02d}", "tests_cpu_s": v}
+                for i, v in enumerate([10.0] * 6 + [40.0])]
         self.assertIn("indicator", tm.report(rows, 3))
         self.assertIn("not a target", tm.report(rows, 3))
-
-
-
 
 class PeriodReportTest(unittest.TestCase):
     def rows(self, values):
