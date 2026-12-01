@@ -182,6 +182,17 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(row["bugs_after_merge"], 2)
         self.assertEqual(row["tests_cpu_s"], 14.0)
 
+    def test_a_session_on_two_branches_splits_its_cost_and_interventions_by_its_turns(self):
+        # One turn (m1) on BRANCH, three (m2, n0, n1) on the other branch.
+        later = [dict(r, gitBranch="35-next") for r in transcript()[-2:]]
+        later += [dict(assistant(f"n{i}"), gitBranch="35-next") for i in range(2)]
+        write_jsonl(self.sessions / "p" / "a.jsonl", transcript()[:-2] + later)
+        rows = self.update(FakeGitHub([pr(40), pr(43, branch="35-next", closing=35)]))
+        whole = 500 + 1000 + 500 + 500  # m1, m2, n0 and n1 at weight 5
+        self.assertEqual(sum(r["quota_units"] for r in rows), whole)
+        self.assertEqual([r["quota_units"] for r in rows], [whole / 4, whole * 3 / 4])
+        self.assertEqual([r["user_interventions"] for r in rows], [1, 2])  # 3 interventions, a quarter and 3 quarters
+
     def test_without_session_nothing_is_measured_from_transcripts(self):
         [row] = self.update(FakeGitHub([pr(41, branch="99-elsewhere", closing=None)]))
         self.assertEqual(row["ticket"], "99")

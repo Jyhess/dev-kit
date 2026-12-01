@@ -11,7 +11,8 @@ from the history, and refreshes the bugs of the rows merged in the last
 BUG_REFRESH_DAYS days. A ticket's sessions are the Claude Code transcripts
 (`~/.claude/projects`) that ran on its branch at least once; its tokens (quota
 units of `token_usage.py`) and the user's interventions (human messages and
-answers to questions) come from them. Review rounds, fix pushes and rebases
+answers to questions) come from them, each session's split between the branches
+it ran on by its share of turns on each. Review rounds, fix pushes and rebases
 after the opening come from GitHub (`gh`); bugs after the merge from GitHub, and for a
 Linear ticket (`ABC-12`) also from Linear (`linear_api.py`; without its key
 `LINEAR_API_KEY`, they stay unknown); the tests' CPU time from the pre-push runs recorded by `run-tests`; the tests per layer are counted in the
@@ -82,16 +83,21 @@ class SessionFacts:
     path: Path
     branches: set = field(default_factory=set)
     interventions: int = 0
+    turns: Counter = field(default_factory=Counter)  # branch -> assistant messages sent on it
 
     def share(self, branch: str) -> float:
-        """The part of this session's cost and interventions that belongs to `branch`."""
-        return 1.0
+        """The part of this session's cost and interventions that belongs to `branch`: its share of the turns."""
+        total = sum(self.turns.values())
+        if not total:
+            return 1 / len(self.branches) if branch in self.branches else 0.0
+        return self.turns[branch] / total
 
 
 def facts_of(path: Path) -> SessionFacts:
-    """Branches a transcript ran on, and the user's interventions in it."""
+    """Branches a transcript ran on, its turns on each, and the user's interventions in it."""
     facts = SessionFacts(path)
     questions: set = set()
+    turns: set = set()
     with path.open(encoding="utf-8") as f:
         for line in f:
             try:
@@ -101,6 +107,13 @@ def facts_of(path: Path) -> SessionFacts:
             if rec.get("gitBranch"):
                 facts.branches.add(rec["gitBranch"])
             content = (rec.get("message") or {}).get("content")
+            message = rec.get("message") or {}
+            if rec.get("type") == "assistant" and rec.get("gitBranch") and message.get("model") != "<synthetic>":
+                # Streamed messages repeat, one record per content block.
+                turn = message.get("id") or rec.get("requestId") or rec.get("uuid")
+                if turn not in turns:
+                    turns.add(turn)
+                    facts.turns[rec.get("gitBranch")] += 1
             if rec.get("type") == "assistant" and isinstance(content, list):
                 questions.update(b.get("id") for b in content if isinstance(b, dict) and b.get("type") == "tool_use"
                                  and b.get("name") == "AskUserQuestion")
