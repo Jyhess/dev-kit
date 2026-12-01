@@ -82,7 +82,8 @@ def record(script: str, repo: Path, folder: Path | None, clock=time.time) -> int
         path.parent.mkdir(parents=True, exist_ok=True)
         stamp = datetime.fromtimestamp(clock(), timezone.utc).isoformat(timespec="seconds")
         with path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"branch": branch, "sha": sha, "at": stamp, "exit": code, "cpu_s": round(cpu, 2)}) + "\n")
+            row = {"branch": branch, "sha": sha, "at": stamp, "exit": code, "cpu_s": round(cpu, 2)}
+            f.write(json.dumps(row) + "\n")
     return code
 
 

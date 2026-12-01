@@ -445,7 +445,8 @@ def main(argv: list[str] | None = None) -> int:
     per = sub.add_parser("period", help="spread and drift of each measure over the tickets merged since a date")
     per.add_argument("--since", type=datetime.fromisoformat, help="ISO date-time with offset; none: the whole history")
     per.add_argument("--json", action="store_true")
-    # Kept for the pre-push hooks written before record_tests.py, which init_project tells to call it instead.
+    # Kept for the pre-push hooks written before record_tests.py, the main clone's included, which every worktree
+    # runs; removed once they call record_tests.py.
     sub.add_parser("run-tests", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
