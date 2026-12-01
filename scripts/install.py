@@ -103,8 +103,8 @@ def setup_journal(runner: Runner, home: Path, journal: Path, machine: str,
     An existing clone is used as it is, whatever its remote.
     """
     done, notes = [], []
-    state = home / ".dev-journal"
-    config = dev_journal.load_json(state / "config.json", None) or {}
+    path = dev_journal.config_file(home)
+    config = dev_journal.load_json(path, None) or {}
     url = url or config.get("journal_url")
     if not (journal / ".git").exists():
         if not url:
@@ -117,8 +117,8 @@ def setup_journal(runner: Runner, home: Path, journal: Path, machine: str,
     if url:
         wanted["journal_url"] = url
     if wanted != config:
-        dev_journal.save_json(state / "config.json", wanted)
-        done.append(f"{state / 'config.json'} written (machine {wanted['machine']})")
+        dev_journal.save_json(path, wanted)
+        done.append(f"{path} written (machine {wanted['machine']})")
     tasks = {p: p.read_text(encoding="utf-8") for p in (home / ".claude" / "scheduled-tasks").glob("*/SKILL.md")}
     if not any(dev_journal.MARKER in text for text in tasks.values()):
         notes.append(f"create the hourly journal task in the desktop app: {HOURLY_TASK}")
@@ -146,7 +146,7 @@ def main() -> None:
         done.extend(install_codex.record_root(ROOT))
         done.extend(install_codex.install(ROOT))
         done.extend(install_codex.link_rules(ROOT))
-        journal_done, notes = setup_journal(run, Path.home(), dev_journal.JOURNAL_REPO, machine_name(),
+        journal_done, notes = setup_journal(run, Path.home(), dev_journal.journal_folder(), machine_name(),
                                             args.journal_url)
     except (RuntimeError, ValueError, OSError) as exc:
         sys.exit(f"Installation failed: {exc}")

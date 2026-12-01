@@ -53,8 +53,8 @@ def copies(project: Path, shared: dict[str, str]) -> list[str]:
     return problems
 
 
-def journal_projects(journal: Path = dev_journal.JOURNAL_REPO) -> list[Path]:
-    return [p for p in dev_journal.watched_repos(journal) if p.is_dir()]
+def journal_projects(journal: Path | None = None) -> list[Path]:
+    return [p for p in dev_journal.watched_repos(journal or dev_journal.journal_folder()) if p.is_dir()]
 
 
 def main() -> None:
