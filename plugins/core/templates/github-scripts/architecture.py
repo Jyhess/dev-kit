@@ -1091,26 +1091,39 @@ def js_problems(repo: Path, cruise: Cruise | ToolFailure | None = None) -> list[
     declared = architecture.components
     sources = js_sources(repo, architecture)
     in_code = js_components_in_code(sources)
-    found = [Problem(Kind.UNDECLARED_FOLDER, name, path) for name, path in in_code.items() if name not in declared]
-    found += [Problem(Kind.ABSENT, name, ARCHITECTURE_JSON) for name in sorted(set(declared) - set(in_code))]
-    found += [Problem(Kind.UNKNOWN_ALLOWED, f"{name} -> {other}", ARCHITECTURE_JSON)
-              for name, allowed in declared.items() for other in allowed if other not in declared]
-    found += cycle_problems({name: set(allowed) - {name} for name, allowed in declared.items()},
-                            architecture.allowed_cycles, ARCHITECTURE_JSON)
+    found = declaration_problems(declared, in_code, architecture.allowed_cycles)
     cruise = depcruise(repo, architecture) if cruise is None else cruise
     if isinstance(cruise, ToolFailure):
         return found + [js_failure(cruise)]
     found += unread(sources, cruise)
-    imports = component_imports(cruise, architecture)
-    used = {(source_component, target_component) for _, _, source_component, target_component in imports}
-    found += [Problem(Kind.UNUSED_DEPENDENCY, f"{name} -> {other}", ARCHITECTURE_JSON)
-              for name, allowed in declared.items() if name in in_code
-              for other in allowed if other in in_code and other != name and (name, other) not in used]
-    found += [Problem(Kind.IMPORT_NOT_ALLOWED, f"{source_component} -> {target_component} ({target})", source)
-              for source, target, source_component, target_component in imports
-              if source_component in declared and target_component in declared
-              and target_component not in declared[source_component]]
+    found += import_problems(declared, in_code, component_imports(cruise, architecture))
     return found + js_test_problems(repo, architecture, sources, cruise)
+
+
+def declaration_problems(declared: dict[str, set[str]], in_code: dict[str, str],
+                         allowed_cycles: Iterable[tuple[str, ...]]) -> list[Problem]:
+    """The rules of docs/architecture.json on its own: each component of the code (name: its first path) declared,
+    each declared one in the code, each allowed one declared, no cycle not admitted."""
+    found = [Problem(Kind.UNDECLARED_FOLDER, name, path) for name, path in in_code.items() if name not in declared]
+    found += [Problem(Kind.ABSENT, name, ARCHITECTURE_JSON) for name in sorted(set(declared) - set(in_code))]
+    found += [Problem(Kind.UNKNOWN_ALLOWED, f"{name} -> {other}", ARCHITECTURE_JSON)
+              for name, allowed in declared.items() for other in allowed if other not in declared]
+    return found + cycle_problems({name: set(allowed) - {name} for name, allowed in declared.items()},
+                                  allowed_cycles, ARCHITECTURE_JSON)
+
+
+def import_problems(declared: dict[str, set[str]], in_code: dict[str, str],
+                    imports: list[tuple[str, str, str, str]]) -> list[Problem]:
+    """The rules of docs/architecture.json against the imports between components (importing file, imported
+    target, their components): each allowed dependency used, each import allowed."""
+    used = {(source_component, target_component) for _, _, source_component, target_component in imports}
+    found = [Problem(Kind.UNUSED_DEPENDENCY, f"{name} -> {other}", ARCHITECTURE_JSON)
+             for name, allowed in declared.items() if name in in_code
+             for other in allowed if other in in_code and other != name and (name, other) not in used]
+    return found + [Problem(Kind.IMPORT_NOT_ALLOWED, f"{source_component} -> {target_component} ({target})", source)
+                    for source, target, source_component, target_component in imports
+                    if source_component in declared and target_component in declared
+                    and target_component not in declared[source_component]]
 
 
 def write_js(repo: Path, cruise: Cruise | ToolFailure | None = None) -> list[Problem]:
