@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "plugins" / "core" / "templates" / "github-scripts" / "architecture.py"
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
-import init_project  # noqa: E402
+import init_architecture  # noqa: E402
 
 ENABLED = os.environ.get("DEV_KIT_KOTLIN_TEMPLATE") == "1"
 KOTLIN_VERSION = "2.3.21"
@@ -64,10 +64,10 @@ class KotlinTemplateTest(unittest.TestCase):
         self.write("app/build.gradle.kts", BUILD)
         for path, text in SOURCES.items():
             self.write(path, text)
-        found, notes = init_project.resolve_kotlin(self.repo, {})
+        found, notes = init_architecture.KotlinArchitecture.resolve(self.repo, {})
         self.assertIsNotNone(found, notes)
         self.architecture = found
-        changes, _ = init_project.plan_kotlin(self.repo, {"name": "Shop"}, found)
+        changes, _ = found.plan(self.repo, {"name": "Shop"})
         for change in changes:
             change.apply()
 

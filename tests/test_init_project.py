@@ -14,6 +14,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 import doc_budget  # noqa: E402
+import init_architecture  # noqa: E402
 import init_files  # noqa: E402
 import init_project  # noqa: E402
 import templates_history  # noqa: E402
@@ -458,8 +459,8 @@ class InitProjectTest(unittest.TestCase):
         (self.project / ".github" / "scripts").mkdir(parents=True)
         (self.project / ".github" / "scripts" / "architecture.py").write_text("past\n", encoding="utf-8")
         with mock.patch.object(init_files.templates_history, "is_past_copy", return_value=True):
-            changes, notes = init_project.plan_architecture(
-                self.project, {**ANSWERS, "architecture": init_project.RustArchitecture(exclude=())})
+            changes, notes = init_architecture.plan_architecture(
+                self.project, {**ANSWERS, "architecture": init_architecture.RustArchitecture(exclude=())})
         self.assertIn("update .github/scripts/architecture.py (untouched copy of a past template)",
                       [c.description for c in changes])
         self.assertTrue(any(n.startswith(".github/scripts/architecture.py updated") and "## Architecture changes" in n
@@ -1113,7 +1114,7 @@ class InitProjectTest(unittest.TestCase):
         self.assertIn("\nimport org.junit.Test\n", self.read("app/src/test/java/com/meteo/app/ArchitectureTest.kt"))
 
     def test_build_file_without_dependencies_block_gets_one(self):
-        self.assertEqual(init_project.gradle_test_setup("plugins {}\n", False, False).split("\n\n")[1],
+        self.assertEqual(init_architecture.gradle_test_setup("plugins {}\n", False, False).split("\n\n")[1],
                          'dependencies {\n    testImplementation("com.tngtech.archunit:archunit:1.5.1")\n}')
 
     def test_kotlin_without_junit_is_a_note_and_no_test(self):
@@ -1297,16 +1298,18 @@ class InitProjectTest(unittest.TestCase):
 
 
     def test_every_stack_has_a_resolver_a_planner_and_its_agents_text(self):
-        self.assertEqual(set(init_project.RESOLVERS), set(init_project.STACKS))
-        self.assertEqual(set(init_project.PLANNERS), set(init_project.STACKS.values()))
-        self.assertEqual(set(init_project.INSTRUCTIONS["architecture"]), set(init_project.STACKS))
+        for name, cls in init_architecture.STACKS.items():
+            with self.subTest(stack=name):
+                self.assertEqual(cls.name, name)
+                for member in ("label", "detects", "resolve", "instruction", "plan"):
+                    self.assertIn(member, vars(cls), member)
 
     def test_generated_instructions_stay_within_their_budget(self):
         """With every optional section, the longest wiki line and each stack's architecture."""
         projects = {"none": lambda: None, "dotnet": self.dotnet_project, "python": self.python_project,
                     "rust": self.rust_workspace, "kotlin": self.kotlin_project,
                     "js": self.js_project}
-        self.assertEqual(set(projects) - {"none"}, set(init_project.STACKS))
+        self.assertEqual(set(projects) - {"none"}, set(init_architecture.STACKS))
         for stack, project in projects.items():
             for language in ("en", "fr"):
                 with self.subTest(stack=stack, language=language):

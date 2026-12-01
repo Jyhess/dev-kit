@@ -15,7 +15,7 @@ SCRIPT = ROOT / "plugins" / "core" / "templates" / "github-scripts" / "architect
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 sys.path.insert(0, str(SCRIPT.parent))
 import architecture  # noqa: E402
-import init_project  # noqa: E402
+import init_architecture  # noqa: E402
 
 ENABLED = os.environ.get("DEV_KIT_DOTNET_TEMPLATE") == "1"
 TARGET_FRAMEWORK = "net8.0"
@@ -63,10 +63,10 @@ class DotnetTemplateTest(unittest.TestCase):
             packages + '    <ProjectReference Include="../Shop/Shop.csproj" />\n'))
         for path, text in SOURCES.items():
             self.write(path, text)
-        found, notes = init_project.resolve_dotnet(
+        found, notes = init_architecture.DotnetArchitecture.resolve(
             self.repo, {"project": "Shop.Tests/Shop.Tests.csproj", "main": "Shop/Shop.csproj"})
         self.assertIsNotNone(found, notes)
-        changes, _ = init_project.plan_dotnet(self.repo, {"name": "Shop"}, found)
+        changes, _ = found.plan(self.repo, {"name": "Shop"})
         for change in changes:
             change.apply()
 
