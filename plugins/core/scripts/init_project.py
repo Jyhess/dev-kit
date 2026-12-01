@@ -1051,7 +1051,7 @@ def plan_dotnet(target: Path, answers: dict, architecture: DotnetArchitecture) -
             "framework_using": framework.using + "\n", "namespace": architecture.namespace, "root": architecture.root,
             "assembly": architecture.assembly,
             "class_attribute": framework.class_attribute + "\n" if framework.class_attribute else "",
-            "test_attribute": framework.test_attribute})
+            "test_attribute": framework.test_attribute}, update_note=ARCHITECTURE_UPDATE_NOTE)
         changes += test_changes
         notes += test_notes
     steps = ([] if architecture.has_package else [f"dotnet add {architecture.project} package {ARCHUNIT_PACKAGE}"]) + [
@@ -1155,9 +1155,12 @@ def plan_kotlin(target: Path, answers: dict, architecture: KotlinArchitecture) -
         notes.append(f"architecture: no JUnit 4 or 5 dependency in {architecture.build_file} or {VERSION_CATALOG}: "
                      "ArchitectureTest.kt not created")
     else:
-        test_changes, notes = plan_copy(target, architecture.test, "ArchitectureTest.kt",
-                                        {"root": architecture.root, "test_import": architecture.framework.test_import})
+        test_changes, test_notes = plan_copy(target, architecture.test, "ArchitectureTest.kt",
+                                             {"root": architecture.root,
+                                              "test_import": architecture.framework.test_import},
+                                             update_note=ARCHITECTURE_UPDATE_NOTE)
         changes += test_changes
+        notes += test_notes
     build_file = target / architecture.build_file
     updated = gradle_test_setup(build_file.read_text(encoding="utf-8"), build_file.suffix == ".gradle",
                                 architecture.has_package)
@@ -1193,8 +1196,7 @@ def plan_js(target: Path, answers: dict, architecture: JsArchitecture) -> tuple[
         package = {"name": npm_name(answers["name"]), "private": True}
         changes.append(Change(f"create {PACKAGE_JSON} (to install {DEPCRUISE_PACKAGE})",
                               write(target / PACKAGE_JSON, json.dumps(package, indent=2) + "\n")))
-    workflow = text_after_plan(target, VERIFY_WORKFLOW, "github-workflows/verify.yml", verify_workflow_values(answers),
-                               planned=bool(answers.get("ci") and answers.get("verify")))
+    workflow = verification_after_plan(target, answers, VERIFY_WORKFLOW)
     if workflow is not None and "npm ci" not in workflow:
         notes.append("architecture: add `- run: npm ci` before the verification in .github/workflows/verify.yml")
     steps = ([] if architecture.has_package else [f"npm install --save-dev {DEPCRUISE_PACKAGE}"]) + [
@@ -1213,10 +1215,10 @@ def plan_architecture(target: Path, answers: dict) -> tuple[list[Change], list[s
     if not architecture:
         return [], []
     changes, notes = PLANNERS[type(architecture)](target, answers, architecture)
-    script_changes, script_notes = copy_templates(target, ARCHITECTURE_TEMPLATE)
+    script_changes, script_notes = copy_templates(target, ARCHITECTURE_TEMPLATE, ARCHITECTURE_UPDATE_NOTE)
     changes += script_changes
     notes += script_notes
-    hook = pre_push_after_plan(target, answers)
+    hook = verification_after_plan(target, answers, PRE_PUSH)
     if hook is not None and architecture.check not in hook:
         notes.append(f"architecture: add `{architecture.check}` to the verification in .githooks/pre-push "
                      "(and .github/workflows/verify.yml)")
@@ -1225,7 +1227,7 @@ def plan_architecture(target: Path, answers: dict) -> tuple[list[Change], list[s
 
 def private_words_notes(target: Path, answers: dict) -> list[str]:
     """Say when the pre-push hook kept by the plan lacks the private-words check of the template."""
-    hook = pre_push_after_plan(target, answers)
+    hook = verification_after_plan(target, answers, PRE_PUSH)
     if hook is not None and "private_words.py" not in hook:
         return ["add the private_words.py check of dev-kit's templates/pre-push to .githooks/pre-push; it reads the "
                 "pushed refs on stdin (--stdin-refs): if the hook also reads them, capture them first "
@@ -1251,37 +1253,48 @@ def write_hook(target: Path, relative: str, text: str) -> Callable[[], None]:
     return do
 
 
-def pre_push_values(answers: dict) -> dict[str, str]:
-    return {"verify": verify_command(answers)}
+@dataclass(frozen=True)
+class TemplateCopy:
+    template: str
+    values: dict[str, str]
+    hook: bool  # written as an executable Git hook
 
 
-def verify_workflow_values(answers: dict) -> dict[str, str]:
-    return {"verify": verify_command(answers), "install": JS_CI_INSTALL if is_js(answers) else ""}
+def verification_copies(answers: dict) -> dict[str, TemplateCopy]:
+    """The verification files project-init writes, by path: the hooks with verify, the workflow with ci too."""
+    if not answers.get("verify"):
+        return {}
+    copies = {PRE_PUSH: TemplateCopy("pre-push", {"verify": verify_command(answers)}, True),
+              PRE_COMMIT: TemplateCopy("pre-commit", {}, True)}
+    if answers.get("ci"):
+        copies[VERIFY_WORKFLOW] = TemplateCopy("github-workflows/verify.yml", {
+            "verify": verify_command(answers), "install": JS_CI_INSTALL if is_js(answers) else ""}, False)
+    return copies
 
 
-def pre_push_after_plan(target: Path, answers: dict) -> str | None:
-    return text_after_plan(target, PRE_PUSH, "pre-push", pre_push_values(answers), planned=bool(answers.get("verify")))
+def verification_after_plan(target: Path, answers: dict, relative: str) -> str | None:
+    """The text of pre-push or verify.yml once the changes are applied; None without the file."""
+    planned = verification_copies(answers).get(relative)
+    if planned is None:
+        path = target / relative
+        return path.read_text(encoding="utf-8") if path.is_file() else None
+    copy = copy_state(target, relative, planned.template, planned.values)
+    return copy.text if copy.state == "edited" else copy.wanted
 
 
 def plan_verification(target: Path, answers: dict) -> tuple[list[Change], list[str]]:
-    verify = answers.get("verify")
-    if not verify:
-        return [], []
-    changes, notes = plan_copy(target, PRE_PUSH, "pre-push", pre_push_values(answers), write_hook)
-    # The verification runs before each push; a pre-commit hook that still runs it is replaced by the warnings.
-    pre_commit = target / PRE_COMMIT
-    if pre_commit.is_file() and verify in pre_commit.read_text(encoding="utf-8"):
-        changes.append(Change(f"update {PRE_COMMIT} (warnings only, the verification moves to pre-push)",
-                              write_hook(target, PRE_COMMIT, render("pre-commit"))))
-    else:
-        hook_changes, hook_notes = plan_copy(target, PRE_COMMIT, "pre-commit", {}, write_hook)
-        changes += hook_changes
-        notes += hook_notes
-    if answers.get("ci"):
-        workflow_changes, workflow_notes = plan_copy(target, VERIFY_WORKFLOW, "github-workflows/verify.yml",
-                                                     verify_workflow_values(answers))
-        changes += workflow_changes
-        notes += workflow_notes
+    changes, notes = [], []
+    for relative, planned in verification_copies(answers).items():
+        # The verification runs before each push; a pre-commit hook that still runs it is replaced by the warnings.
+        path = target / relative
+        if relative == PRE_COMMIT and path.is_file() and answers["verify"] in path.read_text(encoding="utf-8"):
+            changes.append(Change(f"update {PRE_COMMIT} (warnings only, the verification moves to pre-push)",
+                                  write_hook(target, PRE_COMMIT, render("pre-commit"))))
+            continue
+        copied, copy_notes = plan_copy(target, relative, planned.template, planned.values,
+                                       write_hook if planned.hook else None)
+        changes += copied
+        notes += copy_notes
     return changes, notes
 
 
@@ -1290,8 +1303,7 @@ PRE_COMMIT = ".githooks/pre-commit"
 VERIFY_WORKFLOW = ".github/workflows/verify.yml"
 # Lines of a hand-edited copy's diff shown in its note: enough for a few edits, short for a rewritten file.
 COPY_DIFF_LINES = 40
-# Templates whose update changes the rules the architecture check applies.
-ARCHITECTURE_CHECKS = {"ArchitectureTest.cs", "ArchitectureTest.kt", "github-scripts/architecture.py"}
+# The note of an updated copy of a template that changes the rules the architecture check applies.
 ARCHITECTURE_UPDATE_NOTE = ("{} updated: run the architecture check and its tests, then declare the change in the "
                             "PR's `## Architecture changes` section")
 # The scripts checking a PR description, which auto_merge.py imports (checked by tests/test_init_project.py).
@@ -1331,27 +1343,18 @@ def copy_state(target: Path, relative: str, template: str, values: dict[str, str
     return Copy("past" if templates_history.is_past_copy(template, text, values) else "edited", wanted, text)
 
 
-def text_after_plan(target: Path, relative: str, template: str, values: dict[str, str] | None,
-                    planned: bool) -> str | None:
-    """The file's text once the changes are applied, when plan_copy writes it if `planned`; None without a file."""
-    if not planned:
-        path = target / relative
-        return path.read_text(encoding="utf-8") if path.is_file() else None
-    copy = copy_state(target, relative, template, values)
-    return copy.text if copy.state == "edited" else copy.wanted
-
-
 def plan_copy(target: Path, relative: str, template: str, values: dict[str, str] | None = None,
-              writer: Callable[[Path, str, str], Callable[[], None]] | None = None) -> tuple[list[Change], list[str]]:
+              writer: Callable[[Path, str, str], Callable[[], None]] | None = None,
+              update_note: str | None = None) -> tuple[list[Change], list[str]]:
     """Write a template rendered with `values` (verbatim when they are None) to a missing file or over an untouched
-    copy of a past version; a copy edited by hand is kept and reported with its diff. `writer(target, relative,
-    text)` writes the file (default: a plain file)."""
+    copy of a past version, with `update_note` ({} for the path) then; a copy edited by hand is kept and reported
+    with its diff. `writer(target, relative, text)` writes the file (default: a plain file)."""
     copy = copy_state(target, relative, template, values)
     write_text = writer or (lambda folder, path, content: write(folder / path, content))
     if copy.state == "missing":
         return [Change(f"create {relative}", write_text(target, relative, copy.wanted))], []
     if copy.state == "past":
-        notes = [ARCHITECTURE_UPDATE_NOTE.format(relative)] if template in ARCHITECTURE_CHECKS else []
+        notes = [update_note.format(relative)] if update_note else []
         return [Change(f"update {relative} (untouched copy of a past template)",
                        write_text(target, relative, copy.wanted))], notes
     if copy.state == "edited":
@@ -1360,11 +1363,12 @@ def plan_copy(target: Path, relative: str, template: str, values: dict[str, str]
     return [], []
 
 
-def copy_templates(target: Path, files: dict[str, str]) -> tuple[list[Change], list[str]]:
+def copy_templates(target: Path, files: dict[str, str],
+                   update_note: str | None = None) -> tuple[list[Change], list[str]]:
     """Copy the templates verbatim (plan_copy)."""
     changes, notes = [], []
     for path, template in files.items():
-        copied, copy_notes = plan_copy(target, path, template)
+        copied, copy_notes = plan_copy(target, path, template, update_note=update_note)
         changes += copied
         notes += copy_notes
     return changes, notes

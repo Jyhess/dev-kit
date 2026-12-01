@@ -44,6 +44,11 @@ def is_past_copy(template: str, copy: str, values: dict[str, str] | None = None,
                for text in entry.get("texts", []))
 
 
+def past_texts(template: str, history: Path = HISTORY) -> list[str]:
+    """The past versions of the template recorded as texts, oldest first."""
+    return list(load(history)[template].get("texts", []))
+
+
 def has_placeholders(text: str) -> bool:
     """True when rendering the text could change it: a placeholder, or an escaped `$$`."""
     return bool(Template(text).get_identifiers()) or "$$" in text
