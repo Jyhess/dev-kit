@@ -10,8 +10,11 @@ whole history, `since` null), and the tag to create today; the decision-log line
 added since the tag, contested ones first; the `## Candidate criteria` items of the
 pull requests merged since then, read with `gh`.
 
+`pr_limit_reached`: PR_LIMIT pull requests were read, older ones may be missing.
+
 `deferred` reads a previous report's decision comment on stdin and prints its
-deferred decisions. The comment holds one line per decision,
+deferred decisions; `check` fails on a line of it that looks like a decision but
+breaks the format, so that no deferred decision is lost. The comment holds one line per decision,
 `- <answer> | <kind> | <subject>`: answer `keep`, `undo <ticket>`, `ticket <ticket>`,
 `drop: <reason>` or `defer`; kind `architecture`, `decision`, `measure` or
 `candidate`. Other lines are free text.
@@ -28,15 +31,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "templates" / "github-scripts"))
-from pr_description import COMMENT, sections  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import github_api  # noqa: E402
+from pr_description import CANDIDATES, COMMENT, sections  # noqa: E402
 
 TAG_PREFIX = "review/"
 DECISIONS = "docs/architecture/decisions.md"
-CANDIDATES = "Candidate criteria"
 CONTESTED = "— contested:"
 PR_LIMIT = 1000  # merged pull requests read when the period is the whole history
 DECISION_LINE = re.compile(r"^- (keep|undo \S+|ticket \S+|drop: [^|]+|defer) \| "
                            r"(architecture|decision|measure|candidate) \| (.+)$")
+LOOKS_LIKE_DECISION = re.compile(r"^- .*\|")
 
 
 def git(repo: Path, *args: str) -> str:
@@ -49,14 +54,9 @@ class GitHub:
         self.repo = repo
 
     def merged_prs(self, since: datetime | None) -> list[dict]:
-        command = ["gh", "pr", "list", "--state", "merged", "--limit", str(PR_LIMIT),
-                   "--json", "number,url,mergedAt,body"]
-        if since:
-            command += ["--search", f"merged:>={since.date().isoformat()}"]
-        done = subprocess.run(command, cwd=self.repo, capture_output=True, text=True, encoding="utf-8")
-        if done.returncode:
-            raise RuntimeError(f"gh pr list: {done.stderr.strip()}")
-        return json.loads(done.stdout)
+        search = ["--search", f"merged:>={since.date().isoformat()}"] if since else []
+        return github_api.gh(self.repo, "pr", "list", "--state", "merged", "--limit", str(PR_LIMIT),
+                             "--json", "number,url,mergedAt,body", *search)
 
 
 def utc(text: str) -> datetime:
@@ -101,10 +101,11 @@ def collect(repo: Path, decisions: str, github, now: datetime) -> dict:
     tag = previous_tag(repo)
     since = utc(git(repo, "log", "-1", "--format=%cI", tag).strip()) if tag else None
     today = TAG_PREFIX + now.astimezone().date().isoformat()
+    prs = github.merged_prs(since)
     return {"previous_tag": tag, "since": since.isoformat() if since else None, "tag": today,
             "tag_exists": bool(git(repo, "tag", "--list", today).strip()),
             "decisions": added_decisions(repo, tag, decisions),
-            "candidate_criteria": candidate_criteria(github.merged_prs(since), since)}
+            "candidate_criteria": candidate_criteria(prs, since), "pr_limit_reached": len(prs) >= PR_LIMIT}
 
 
 def deferred(comment: str) -> list[dict]:
@@ -116,6 +117,12 @@ def deferred(comment: str) -> list[dict]:
     return out
 
 
+def malformed(comment: str) -> list[str]:
+    """The lines that look like a decision (`- … | …`) but do not follow the decision format."""
+    return [line for line in comment.splitlines()
+            if LOOKS_LIKE_DECISION.match(line.strip()) and not DECISION_LINE.match(line.strip())]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -123,9 +130,15 @@ def main(argv: list[str] | None = None) -> int:
     col.add_argument("--repo", type=Path, default=Path.cwd())
     col.add_argument("--decisions", default=DECISIONS, help="the decision log, relative to the repository")
     sub.add_parser("deferred", help="the deferred decisions of a decision comment read on stdin, as JSON")
+    sub.add_parser("check", help="fail on a line of the decision comment read on stdin that breaks the format")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    if args.command == "check":
+        bad = malformed(sys.stdin.read())
+        for line in bad:
+            print(f"not a decision line (- <answer> | <kind> | <subject>): {line}", file=sys.stderr)
+        return 1 if bad else 0
     if args.command == "deferred":
         print(json.dumps(deferred(sys.stdin.read()), indent=1, ensure_ascii=False))
         return 0

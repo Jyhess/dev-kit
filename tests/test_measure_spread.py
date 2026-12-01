@@ -1,4 +1,4 @@
-"""Tests of the usual spread over a period (scripts/measure_spread.py)."""
+"""Tests of the usual spread of the ticket measures, per ticket and over a period (scripts/measure_spread.py)."""
 
 import sys
 import unittest
@@ -14,6 +14,35 @@ DAY7 = datetime(2026, 11, 7, tzinfo=timezone.utc)
 def rows(values, name="quota_units"):
     return [{"ticket": str(i), "pr": i, "merged": f"2026-11-{i + 1:02d}T12:00:00Z", name: v}
             for i, v in enumerate(values)]
+
+
+class SpreadTest(unittest.TestCase):
+    def rows(self, values, name="quota_units"):
+        return [{"ticket": str(i), "pr": i, "merged": f"2026-11-{i + 1:02d}", name: v} for i, v in enumerate(values)]
+
+    def test_no_flag_below_the_minimum_history(self):
+        rows = self.rows([10, 11, 12, 10, 500])
+        self.assertEqual(ms.flags(rows, 4), {})
+
+    def test_a_value_outside_median_plus_minus_three_mads_is_flagged_inside_is_not(self):
+        rows = self.rows([100, 110, 90, 105, 95, 100, 130, 200])
+        self.assertEqual(ms.flags(rows, 6), {})  # median 100, MAD 5 floored at 10: [70, 130]
+        flagged = ms.flags(rows, 7)["quota_units"]
+        self.assertEqual((flagged["median"], flagged["high"]), (100, 130))
+
+    def test_a_constant_history_flags_no_small_change(self):
+        rows = self.rows([576] * 6 + [579], name="tests")
+        self.assertEqual(ms.flags(rows, 6), {})
+        rows = self.rows([0] * 6 + [1], name="bugs_after_merge")
+        self.assertIn("bugs_after_merge", ms.flags(rows, 6))
+
+    def test_only_the_window_of_previous_tickets_counts(self):
+        rows = self.rows([1000] * 30 + [100] * ms.SPREAD_WINDOW + [1000])
+        self.assertIn("quota_units", ms.flags(rows, len(rows) - 1))
+
+    def test_tests_are_flagged_as_an_indicator(self):
+        rows = self.rows([10.0] * 6 + [40.0], name="tests_cpu_s")
+        self.assertTrue(ms.flags(rows, 6)["tests_cpu_s"]["indicator"])
 
 
 class PeriodTest(unittest.TestCase):

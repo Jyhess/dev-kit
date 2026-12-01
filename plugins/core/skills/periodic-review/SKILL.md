@@ -18,7 +18,7 @@ The user does not follow tickets one by one: this review shows them, once per pe
    python3 "<dev-kit>/plugins/core/scripts/periodic_review.py" collect --decisions <decision log>
    ```
 
-   It gives the period (`since`: the commit of the latest `review/<date>` tag, null for the first review: the whole history), the tag to create (`tag`), the decision lines added in the period (contested first) and the candidate criteria of the pull requests merged in it. `tag_exists`: a review already ran today; say so and stop.
+   It gives the period (`since`: the commit of the latest `review/<date>` tag, null for the first review: the whole history), the tag to create (`tag`), the decision lines added in the period (contested first) and the candidate criteria of the pull requests merged in it. `tag_exists`: a review already ran today; say so and stop. `pr_limit_reached`: older pull requests were not read; say so in the report.
 3. Find the previous report, the latest issue titled `Periodic review <date>` in the tracker. Still open: its decisions were not all answered; resume it at step 4 instead of starting a new review. Closed: pipe its decision comment to `periodic_review.py deferred`; those decisions are asked again.
 
 ## 2. Review
@@ -34,7 +34,7 @@ Run the four parts; each one gives findings and the decisions it needs.
 
 Create, with the project's tracking skill, an issue titled `Periodic review <YYYY-MM-DD>`, without label:
 
-- **Summary** first, at most 25 lines (REPORT_LINES, provisional): what the user must decide first (costly to undo, contested decisions, drifts), then one line per part with its count of findings. It fits one screen.
+- **Summary** first, at most 25 lines: what the user must decide first (costly to undo, contested decisions, drifts), then one line per part with its count of findings. It fits one screen.
 - **Details** after: one section per part, each finding with its evidence and the proposed ticket or decision. A part without finding says so in one line.
 
 ## 4. Decisions
@@ -45,7 +45,7 @@ Then:
 
 1. Create the tickets the user agreed to, with the tracking skill; nothing without agreement.
 2. Write back what was settled, in a branch and a draft pull request of the project: a kept contested decision loses its ` — contested: …` part; an undone one is left to its ticket, which writes the new line.
-3. Comment the report issue with the decisions, one line each, the format `periodic_review.py deferred` reads:
+3. Comment the report issue with the decisions, one line each, in English, the format `periodic_review.py deferred` reads; check the comment first with `periodic_review.py check` (stdin), which fails on a line out of the format:
 
    ```markdown
    - <keep | undo <ticket link> | ticket <ticket link> | drop: <reason> | defer> | <architecture | decision | measure | candidate> | <subject>

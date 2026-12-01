@@ -25,7 +25,7 @@ previous tickets) and flags a value farther than SPREAD_MADS MADs from the
 median; it sets no goal. `period` summarises each measure over the tickets merged
 after `--since` (the whole history without it): the tickets outside their usual
 spread, and the drift of the period's median, farther than DRIFT_MADS MADs from
-that of the SPREAD_WINDOW tickets merged before. `run-tests` reads a shell command on stdin, runs it with
+that of the SPREAD_WINDOW tickets merged before (scripts/measure_spread.py). `run-tests` reads a shell command on stdin, runs it with
 `sh`, records the CPU time of its whole process tree for the current branch (no
 record without a journal clone, as in CI) and exits with its exit code.
 """
@@ -51,11 +51,11 @@ sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "plugins" / "tracking-linear" / "scripts"))
 import git_paths  # noqa: E402
+import github_api  # noqa: E402
 import linear_api  # noqa: E402
 import token_usage  # noqa: E402
 from ticket_refs import TRACKER_KEY  # noqa: E402
-from measure_spread import (INDICATORS, MEASURES, MIN_HISTORY, SPREAD_FLOOR, SPREAD_MADS,  # noqa: E402,F401
-                           SPREAD_WINDOW, flags, median, period, spread)
+from measure_spread import MEASURES, flags, period  # noqa: E402
 
 # Values confirmed with the user.
 BUG_REFRESH_DAYS = 30   # rows merged since then get their bugs counted again
@@ -73,7 +73,6 @@ GIT_TIMEOUT_S = 60
 FORCE_PUSHES = """query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
   pullRequest(number: $number) { timelineItems(itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT], first: 100) {
     nodes { ... on HeadRefForcePushedEvent { beforeCommit { oid } afterCommit { oid } } } } } } }"""
-GH_TIMEOUT_S = 120
 
 
 # --- Sessions ---------------------------------------------------------------------------------------------------
@@ -131,11 +130,7 @@ class GitHub:
         self.repo = repo
 
     def _gh(self, *args) -> object:
-        result = subprocess.run(["gh", *args], cwd=self.repo, capture_output=True, text=True, encoding="utf-8",
-                                stdin=subprocess.DEVNULL, timeout=GH_TIMEOUT_S)
-        if result.returncode != 0:
-            raise RuntimeError(f"gh {' '.join(args[:3])}: {result.stderr.strip()}")
-        return json.loads(result.stdout or "null")
+        return github_api.gh(self.repo, *args)
 
     def merged_prs(self, limit: int) -> list[dict]:
         return self._gh("pr", "list", "--state", "merged", "--limit", str(limit), "--json",
