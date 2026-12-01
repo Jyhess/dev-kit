@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
-import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -25,16 +24,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
 
-FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})-(.+)\.md$")
-
-
 def entries(journal: Path):
     """Yield (day, machine, hour, fields, text) for every entry of the journal."""
-    for path in sorted(journal.rglob("*.md")):
-        m = FILE.match(path.name)
-        if not m:
-            continue
-        day, machine = m.groups()
+    for day, machine, path in dev_journal.day_files(journal):
         for hour, (fields, text) in sorted(dev_journal.parse_entries(path).items()):
             yield day, machine, hour, fields, text
 

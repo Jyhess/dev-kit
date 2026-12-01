@@ -42,10 +42,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev-journal" / "scripts"))
+import dev_journal  # noqa: E402
 import repository  # noqa: E402
 
 LIST_NAME = ".private-words"
-SHARED_LIST = Path("dev-journal") / "private-words"
+SHARED_NAME = "private-words"
 ZERO_SHA = re.compile(r"^0+$")
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
 GITHUB_URL = re.compile(r"github\.com[:/]", re.IGNORECASE)
@@ -58,10 +60,9 @@ def default_list(repo: Path) -> Path:
     return (repository.main_clone(repo) or repo) / LIST_NAME
 
 
-def shared_list() -> Path | None:
-    """`private-words` of the journal clone next to dev-kit's main clone; None outside a clone."""
-    dev_kit = repository.main_clone(Path(__file__).resolve().parent)
-    return dev_kit.parent / SHARED_LIST if dev_kit else None
+def shared_list() -> Path:
+    """`private-words` of the journal clone."""
+    return dev_journal.journal_folder() / SHARED_NAME
 
 
 def own_names(repo: Path) -> set[str]:
@@ -157,7 +158,7 @@ def findings(repo: Path, words: list[str], ranges: list[list[str]]) -> list[str]
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--list", type=Path, action="append",
-                        help=f"word list, repeatable (default: {SHARED_LIST} and {LIST_NAME} of the main clone)")
+                        help=f"word list, repeatable (default: {SHARED_NAME} of the journal clone and {LIST_NAME} of the main clone)")
     parser.add_argument("--stdin-refs", action="store_true", help="read the pushed refs of the pre-push stdin")
     parser.add_argument("--remote", default="origin", help="pushed remote, a name or a URL (default: origin)")
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help=argparse.SUPPRESS)

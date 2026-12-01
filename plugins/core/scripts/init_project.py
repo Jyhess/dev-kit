@@ -65,6 +65,7 @@ MARKETPLACE_FILE = PLUGIN.parents[1] / ".claude-plugin" / "marketplace.json"
 MARKETPLACE = "jyhess"
 sys.path.insert(0, str(PLUGIN.parent / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
+import local_config  # noqa: E402
 import repository  # noqa: E402
 import init_architecture  # noqa: E402
 from init_files import (TEMPLATES, Change, copy_state, copy_templates, plan_copy, read_json, render,  # noqa: E402
@@ -79,7 +80,7 @@ TRACKING_PLUGINS = {"linear": "tracking-linear", "github-issues": "tracking-gith
 DISABLED_PLUGINS = ("anthropic-skills@inline",)
 # Tools and connectors denied by default: a bare name or an MCP server prefix in
 # permissions.deny removes the definition from every request, not only the call
-# (dev-kit#32, docs/token-usage.md). Connectors come from LOCAL_CONFIG instead.
+# (dev-kit#32, docs/token-usage.md). Connectors come from the local configuration instead.
 DENIED_TOOLS = {
     "Artifact": "Artifact pages (9.4k tokens)",
     "mcp__Claude_Browser": "built-in browser (5.6k)",
@@ -96,8 +97,6 @@ REQUIRED_TOOLS = ("mcp__visualize",)
 # Tool calls the shared rules make without the user's approval, added to permissions.allow:
 # the PR's auto-fix, which the auto mode classifier refuses otherwise.
 ALLOWED_TOOLS = ("mcp__ccd_pr__set_monitor",)
-# Machine-local configuration, outside every repository: {"connectors": {name: "mcp__<id>"}}.
-LOCAL_CONFIG = Path.home() / ".dev-kit" / "config.json"
 LINEAR_CONNECTOR = "linear"  # connector name kept for projects tracked in Linear
 
 # AGENTS.md and CLAUDE.md are in English whatever the documentation language: shorter, and one template
@@ -437,18 +436,9 @@ def available_plugins() -> set[str]:
     return {entry["name"] for entry in catalog.get("plugins", [])}
 
 
-def local_connectors(config: Path) -> dict[str, str]:
-    """Connector name -> MCP server prefix, from the local configuration (empty when absent)."""
-    try:
-        connectors = read_json(config).get("connectors", {})
-    except (OSError, ValueError):
-        return {}
-    return {name: prefix for name, prefix in connectors.items() if str(prefix).startswith("mcp__")}
-
-
 def plan_connectors(target: Path, answers: dict, config: Path) -> tuple[list[Change], list[str]]:
     """Deny the local connectors in the settings.local.json of `target`, the main clone."""
-    connectors = local_connectors(config)
+    connectors = local_config.connectors(config)
     if not connectors:
         return [], [f"no connector in {config}: claude.ai connectors are not denied"]
     keep = set(answers.get("keep_tools", [])) | ({LINEAR_CONNECTOR} if answers.get("tracking") == "linear" else set())
@@ -740,14 +730,14 @@ def plan_journal(target: Path, journal: Path) -> tuple[list[Change], list[str]]:
         return [], [f"{target} is outside the dev folder {journal.parent}: not registered in the work journal"]
     if name.casefold() in {r.casefold() for r in dev_journal.watched_names(journal)}:
         return [], []
-    return [Change(f"watch {name} in the work journal (repos.json of {journal}, commit and push)",
+    return [Change(f"watch {name} in the work journal ({dev_journal.REPOS_FILE} of {journal}, commit and push)",
                    lambda: dev_journal.register(journal, [target]))], []
 
 
 def plan(target: Path, answers: dict, journal: Path | None = None,
          available: set[str] | None = None,
          gh: Callable[..., str | None] = run_gh,
-         local_config: Path = LOCAL_CONFIG) -> tuple[list[Change], list[str]]:
+         machine_config: Path = local_config.CONFIG) -> tuple[list[Change], list[str]]:
     """Changes to make, and notes for the user."""
     target = target.resolve()
     # From a worktree, what lives outside the repository's tracked files goes to the main clone: the
@@ -759,7 +749,7 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
     architecture_notes += (more_notes + architecture_verification_notes(target, answers)
                            + pre_push_notes(target, answers))
     settings, notes = plan_settings(target, answers, available_plugins() if available is None else available)
-    connector_changes, connector_notes = plan_connectors(main, answers, local_config)
+    connector_changes, connector_notes = plan_connectors(main, answers, machine_config)
     settings += connector_changes
     notes += connector_notes
     journal_changes, journal_notes = plan_journal(main, journal or dev_journal.journal_folder())

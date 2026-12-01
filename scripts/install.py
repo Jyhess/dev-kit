@@ -38,8 +38,10 @@ HUMANIZER = "humanizer"
 PLUGINS = ("core@jyhess", "dev-journal@jyhess", "writing@jyhess", "humanizer@humanizer")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "dev-journal" / "scripts"))
+sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 import dev_journal  # noqa: E402
 import install_codex  # noqa: E402
+import local_config  # noqa: E402
 
 HOURLY_PROMPT = f"{dev_journal.MARKER} Lance le skill /dev-journal:hourly et suis-le, sans poser de question."
 HOURLY_TASK = (f'prompt "{HOURLY_PROMPT}", schedule "5 10-19 * * 1-5" '
@@ -134,7 +136,7 @@ def main() -> None:
         sys.exit("Claude Code CLI not found: install it, or set CLAUDE_CLI to its path.")
     try:
         done = install(run, claude, ROOT)
-        done.extend(install_codex.record_root(ROOT))
+        done.extend(local_config.record_root(ROOT))
         done.extend(install_codex.install(ROOT))
         done.extend(install_codex.link_rules(ROOT))
         journal_done, notes = setup_journal(run, Path.home(), dev_journal.journal_folder(), dev_journal.platform_machine(),
