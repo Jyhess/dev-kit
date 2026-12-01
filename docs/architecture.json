@@ -1,0 +1,17 @@
+{
+  "components": {
+    ".github/scripts": [],
+    "plugins/core/scripts": ["plugins/core/templates/github-scripts", "plugins/dev-journal/scripts"],
+    "plugins/core/templates/github-scripts": [],
+    "plugins/dev-journal/scripts": ["plugins/core/scripts"],
+    "plugins/docs-wiki-github/scripts": [],
+    "plugins/tracking-linear/scripts": ["plugins/dev-journal/scripts"],
+    "scripts": [
+      "plugins/core/scripts", "plugins/core/templates/github-scripts", "plugins/dev-journal/scripts",
+      "plugins/tracking-linear/scripts"
+    ]
+  },
+  "allowed_cycles": [["plugins/core/scripts", "plugins/dev-journal/scripts"]],
+  "external": ["importlinter"],
+  "unchecked_inserts": ["plugins/core/templates/github-scripts/architecture.py"]
+}
