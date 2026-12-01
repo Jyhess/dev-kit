@@ -33,8 +33,14 @@ class SpreadTest(unittest.TestCase):
     def test_a_constant_history_flags_no_small_change(self):
         rows = self.rows([576] * 6 + [579], name="tests")
         self.assertEqual(ms.flags(rows, 6), {})
-        rows = self.rows([0] * 6 + [1], name="bugs_after_merge")
-        self.assertIn("bugs_after_merge", ms.flags(rows, 6))
+
+    def test_one_event_against_a_median_of_zero_is_not_flagged_two_are(self):
+        self.assertEqual(ms.flags(self.rows([0] * 6 + [1], name="fix_pushes"), 6), {})
+        flagged = ms.flags(self.rows([0] * 6 + [2], name="fix_pushes"), 6)["fix_pushes"]
+        self.assertEqual(flagged["high"], ms.COUNT_BAND)
+
+    def test_a_single_bug_after_merge_is_still_flagged(self):
+        self.assertIn("bugs_after_merge", ms.flags(self.rows([0] * 6 + [1], name="bugs_after_merge"), 6))
 
     def test_only_the_window_of_previous_tickets_counts(self):
         rows = self.rows([1000] * 30 + [100] * ms.SPREAD_WINDOW + [1000])
