@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         facts = collect(args.repo, args.decisions, GitHub(args.repo), datetime.now(timezone.utc))
-    except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         sys.exit(str(exc))
     print(json.dumps(facts, indent=1, ensure_ascii=False))
     return 0

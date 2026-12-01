@@ -1,4 +1,4 @@
-"""Run git in a repository and read its files.
+"""Run git in a repository, read its files and tell its docs from its code.
 
 The main clone, also seen from one of its worktrees, is shared by the hooks and scripts that keep files in it
 (the ignored `.private-words`, `history/`, a wiki beside it). Git prints paths in UTF-8, whatever the console
