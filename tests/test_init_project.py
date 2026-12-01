@@ -428,7 +428,7 @@ class InitProjectTest(unittest.TestCase):
 
     def test_untouched_copy_of_a_past_template_is_updated_and_an_edited_one_kept_with_its_diff(self):
         templates = ROOT / "plugins" / "core" / "templates"
-        past = next(text for text in templates_history.load()["pre-push"]["texts"] if "private_words" not in text)
+        past = next(text for text in templates_history.past_texts("pre-push") if "private_words" not in text)
         (self.project / ".githooks").mkdir()
         (self.project / ".githooks" / "pre-push").write_text(
             Template(past).safe_substitute(verify="python3 -m unittest"), encoding="utf-8")
@@ -457,11 +457,12 @@ class InitProjectTest(unittest.TestCase):
         (self.project / ".github" / "scripts").mkdir(parents=True)
         (self.project / ".github" / "scripts" / "architecture.py").write_text("past\n", encoding="utf-8")
         with mock.patch.object(init_project.templates_history, "is_past_copy", return_value=True):
-            changes, notes = init_project.plan_copy(self.project, ".github/scripts/architecture.py",
-                                                    "github-scripts/architecture.py")
-        self.assertEqual([c.description for c in changes],
-                         ["update .github/scripts/architecture.py (untouched copy of a past template)"])
-        self.assertIn("## Architecture changes", notes[0])
+            changes, notes = init_project.plan_architecture(
+                self.project, {**ANSWERS, "architecture": init_project.RustArchitecture(exclude=())})
+        self.assertIn("update .github/scripts/architecture.py (untouched copy of a past template)",
+                      [c.description for c in changes])
+        self.assertTrue(any(n.startswith(".github/scripts/architecture.py updated") and "## Architecture changes" in n
+                            for n in notes))
 
     def test_repository_without_code_gets_no_design_section_nor_pages(self):
         answers = {**ANSWERS, "design": False}
