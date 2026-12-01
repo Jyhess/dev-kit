@@ -8,11 +8,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from string import Template
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 import doc_budget  # noqa: E402
 import init_project  # noqa: E402
+import templates_history  # noqa: E402
 
 CONNECTORS = {"mail": "mcp__00000000-0000-0000-0000-000000000001",
               "drive": "mcp__00000000-0000-0000-0000-000000000002",
@@ -423,6 +426,43 @@ class InitProjectTest(unittest.TestCase):
         self.assertIn("holds no business logic", self.read("docs/design/tests.md"))
         self.assertIn("read `docs/design/principles.md`", self.read("AGENTS.md"))
 
+    def test_untouched_copy_of_a_past_template_is_updated_and_an_edited_one_kept_with_its_diff(self):
+        templates = ROOT / "plugins" / "core" / "templates"
+        past = next(text for text in templates_history.load()["pre-push"]["texts"] if "private_words" not in text)
+        (self.project / ".githooks").mkdir()
+        (self.project / ".githooks" / "pre-push").write_text(
+            Template(past).safe_substitute(verify="python3 -m unittest"), encoding="utf-8")
+        edited = (templates / "github-scripts" / "pr_description.py").read_text(encoding="utf-8") + "# Own line\n"
+        (self.project / ".github" / "scripts").mkdir(parents=True)
+        (self.project / ".github" / "scripts" / "pr_description.py").write_text(edited, encoding="utf-8")
+        changes, notes = self.apply()
+        descriptions = [c.description for c in changes]
+        self.assertIn("update .githooks/pre-push (untouched copy of a past template)", descriptions)
+        self.assertEqual(self.read(".githooks/pre-push"), init_project.render("pre-push", verify="python3 -m unittest"))
+        self.assertFalse(any("pr_description.py" in d for d in descriptions))
+        self.assertEqual(self.read(".github/scripts/pr_description.py"), edited)
+        note = next(n for n in notes if n.startswith(".github/scripts/pr_description.py edited by hand, kept"))
+        self.assertIn("\n+# Own line", note)
+        self.assertFalse(any("private_words.py" in n for n in notes))
+
+    def test_long_diff_of_an_edited_copy_is_cut(self):
+        (self.project / ".github" / "scripts").mkdir(parents=True)
+        (self.project / ".github" / "scripts" / "structure.py").write_text("mine\n", encoding="utf-8")
+        _, notes = self.plan({**ANSWERS, "auto_merge": True})
+        note = next(n for n in notes if n.startswith(".github/scripts/structure.py edited by hand"))
+        self.assertEqual(len(note.splitlines()), 1 + init_project.COPY_DIFF_LINES + 1)
+        self.assertRegex(note.splitlines()[-1], r"^… \d+ more lines$")
+
+    def test_updated_architecture_check_asks_to_run_and_declare_it(self):
+        (self.project / ".github" / "scripts").mkdir(parents=True)
+        (self.project / ".github" / "scripts" / "architecture.py").write_text("past\n", encoding="utf-8")
+        with mock.patch.object(init_project.templates_history, "is_past_copy", return_value=True):
+            changes, notes = init_project.plan_copy(self.project, ".github/scripts/architecture.py",
+                                                    "github-scripts/architecture.py")
+        self.assertEqual([c.description for c in changes],
+                         ["update .github/scripts/architecture.py (untouched copy of a past template)"])
+        self.assertIn("## Architecture changes", notes[0])
+
     def test_repository_without_code_gets_no_design_section_nor_pages(self):
         answers = {**ANSWERS, "design": False}
         self.apply(answers)
@@ -518,7 +558,7 @@ class InitProjectTest(unittest.TestCase):
         self.assertFalse(any("private_words.py" in n for n in notes))
         (self.project / ".githooks" / "pre-push").write_text("#!/bin/sh\nmake check\n", encoding="utf-8")
         _, notes = self.plan()
-        note = next(n for n in notes if "private_words.py" in n)
+        note = next(n for n in notes if n.startswith("add the private_words.py check"))
         self.assertIn(".githooks/pre-push", note)
         self.assertIn('REFS="$(cat)"', note)
         self.assertIn("printf '%s\\n' \"$REFS\" |", note)

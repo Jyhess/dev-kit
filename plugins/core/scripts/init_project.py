@@ -4,7 +4,9 @@
     python3 init_project.py <project dir> <answers.json>            # list the changes
     python3 init_project.py <project dir> <answers.json> --apply    # make them
 
-Existing files are completed, never overwritten: missing AGENTS.md sections
+A file copied whole from a template (hooks, workflows, .github/scripts, design pages, ArchitectureTest.*)
+left untouched since a past version (templates_history.py) is updated; edited by hand, it is kept and its
+diff shown in a note. Other existing files are completed, never overwritten: missing AGENTS.md sections
 are appended, CLAUDE.md imports AGENTS.md, missing design principle pages
 (docs/design/, which AGENTS.md points to) are created, missing .gitignore / .gitattributes
 lines are added (Python entries when there is a pyproject.toml), enabledPlugins keys are merged (the desktop app's
@@ -90,6 +92,7 @@ MARKETPLACE = "jyhess"
 sys.path.insert(0, str(PLUGIN.parent / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
 import git_paths  # noqa: E402
+import templates_history  # noqa: E402
 
 DEFAULT_LANGUAGES = {"chat": "fr", "docs": "en", "code": "en", "wiki": "fr"}
 DOCS_PLUGINS = {"wiki-github": "docs-wiki-github", "docs-folder": "docs-folder"}
@@ -333,10 +336,14 @@ def deviation(title: str, text: str, versions: list[str], values: dict[str, str]
         unified_diff(closest, normalized(text), "shared rules", "AGENTS.md")
 
 
-def unified_diff(expected: str, actual: str, expected_label: str, actual_label: str) -> str:
-    """The diff from `expected` to `actual`, one line of context."""
-    return "\n".join(difflib.unified_diff(expected.splitlines(), actual.splitlines(), expected_label, actual_label,
-                                          lineterm="", n=1))
+def unified_diff(expected: str, actual: str, expected_label: str, actual_label: str,
+                 limit: int | None = None) -> str:
+    """The diff from `expected` to `actual`, one line of context, cut after `limit` lines when given."""
+    lines = list(difflib.unified_diff(expected.splitlines(), actual.splitlines(), expected_label, actual_label,
+                                      lineterm="", n=1))
+    if limit is not None and len(lines) > limit:
+        lines = lines[:limit] + [f"… {len(lines) - limit} more lines"]
+    return "\n".join(lines)
 
 
 def without_shared_copies(text: str, values: dict[str, str]) -> tuple[str, list[str], list[str]]:
@@ -403,10 +410,10 @@ def plan_agents_md(target: Path, answers: dict) -> tuple[list[Change], list[str]
     return [Change(f"AGENTS.md: {'; '.join(done)} (other sections kept as they are)", write(path, merged))], deviations
 
 
-def plan_principles(target: Path, answers: dict) -> list[Change]:
-    """The shared design principles AGENTS.md points to; an existing page is the project's own and is kept."""
+def plan_principles(target: Path, answers: dict) -> tuple[list[Change], list[str]]:
+    """The shared design principles AGENTS.md points to."""
     if not has_design(answers):
-        return []
+        return [], []
     return copy_templates(target, {f"{PRINCIPLES_FOLDER}/{page}": f"design/{page}" for page in PRINCIPLES_PAGES})
 
 
@@ -1040,11 +1047,13 @@ def plan_dotnet(target: Path, answers: dict, architecture: DotnetArchitecture) -
         notes.append(f"architecture: no known test framework in {architecture.project} "
                      f"({', '.join(f.package for f in TEST_FRAMEWORKS)}): ArchitectureTest.cs not created")
     else:
-        changes += plan_copy(target, architecture.test, "ArchitectureTest.cs", {
+        test_changes, test_notes = plan_copy(target, architecture.test, "ArchitectureTest.cs", {
             "framework_using": framework.using + "\n", "namespace": architecture.namespace, "root": architecture.root,
             "assembly": architecture.assembly,
             "class_attribute": framework.class_attribute + "\n" if framework.class_attribute else "",
             "test_attribute": framework.test_attribute})
+        changes += test_changes
+        notes += test_notes
     steps = ([] if architecture.has_package else [f"dotnet add {architecture.project} package {ARCHUNIT_PACKAGE}"]) + [
         f"python3 {ARCHITECTURE_SCRIPT} --write (writes the components of {DIAGRAM} from the namespaces)",
         SLOW_STEP, MODEL_STEP,
@@ -1146,8 +1155,9 @@ def plan_kotlin(target: Path, answers: dict, architecture: KotlinArchitecture) -
         notes.append(f"architecture: no JUnit 4 or 5 dependency in {architecture.build_file} or {VERSION_CATALOG}: "
                      "ArchitectureTest.kt not created")
     else:
-        changes += plan_copy(target, architecture.test, "ArchitectureTest.kt",
-                             {"root": architecture.root, "test_import": architecture.framework.test_import})
+        test_changes, notes = plan_copy(target, architecture.test, "ArchitectureTest.kt",
+                                        {"root": architecture.root, "test_import": architecture.framework.test_import})
+        changes += test_changes
     build_file = target / architecture.build_file
     updated = gradle_test_setup(build_file.read_text(encoding="utf-8"), build_file.suffix == ".gradle",
                                 architecture.has_package)
@@ -1177,14 +1187,15 @@ def plan_js(target: Path, answers: dict, architecture: JsArchitecture) -> tuple[
                "components": {}}
     changes = create_architecture_file(target, ARCHITECTURE_JSON,
                                        json.dumps(content, indent=2, ensure_ascii=False) + "\n")
-    notes = []
-    changes += copy_templates(target, {DEPCRUISE_CONFIG: "dependency-cruiser.cjs"})
+    config_changes, notes = copy_templates(target, {DEPCRUISE_CONFIG: "dependency-cruiser.cjs"})
+    changes += config_changes
     if not architecture.package_json:
         package = {"name": npm_name(answers["name"]), "private": True}
         changes.append(Change(f"create {PACKAGE_JSON} (to install {DEPCRUISE_PACKAGE})",
                               write(target / PACKAGE_JSON, json.dumps(package, indent=2) + "\n")))
-    workflow = target / ".github" / "workflows" / "verify.yml"
-    if workflow.is_file() and "npm ci" not in workflow.read_text(encoding="utf-8"):
+    workflow = text_after_plan(target, VERIFY_WORKFLOW, "github-workflows/verify.yml", verify_workflow_values(answers),
+                               planned=bool(answers.get("ci") and answers.get("verify")))
+    if workflow is not None and "npm ci" not in workflow:
         notes.append("architecture: add `- run: npm ci` before the verification in .github/workflows/verify.yml")
     steps = ([] if architecture.has_package else [f"npm install --save-dev {DEPCRUISE_PACKAGE}"]) + [
         f"{architecture.check} --write (writes the components of {ARCHITECTURE_JSON})", SLOW_STEP,
@@ -1202,18 +1213,20 @@ def plan_architecture(target: Path, answers: dict) -> tuple[list[Change], list[s
     if not architecture:
         return [], []
     changes, notes = PLANNERS[type(architecture)](target, answers, architecture)
-    changes += copy_templates(target, ARCHITECTURE_TEMPLATE)
-    hook = target / PRE_PUSH
-    if hook.is_file() and architecture.check not in hook.read_text(encoding="utf-8"):
+    script_changes, script_notes = copy_templates(target, ARCHITECTURE_TEMPLATE)
+    changes += script_changes
+    notes += script_notes
+    hook = pre_push_after_plan(target, answers)
+    if hook is not None and architecture.check not in hook:
         notes.append(f"architecture: add `{architecture.check}` to the verification in .githooks/pre-push "
                      "(and .github/workflows/verify.yml)")
     return changes, notes
 
 
-def private_words_notes(target: Path) -> list[str]:
-    """An existing pre-push hook is never rewritten: say when it lacks the private-words check of the template."""
-    hook = target / PRE_PUSH
-    if hook.is_file() and "private_words.py" not in hook.read_text(encoding="utf-8"):
+def private_words_notes(target: Path, answers: dict) -> list[str]:
+    """Say when the pre-push hook kept by the plan lacks the private-words check of the template."""
+    hook = pre_push_after_plan(target, answers)
+    if hook is not None and "private_words.py" not in hook:
         return ["add the private_words.py check of dev-kit's templates/pre-push to .githooks/pre-push; it reads the "
                 "pushed refs on stdin (--stdin-refs): if the hook also reads them, capture them first "
                 "(REFS=\"$(cat)\") and pass them to both (printf '%s\\n' \"$REFS\" | ...)"]
@@ -1238,27 +1251,49 @@ def write_hook(target: Path, relative: str, text: str) -> Callable[[], None]:
     return do
 
 
-def plan_verification(target: Path, answers: dict) -> list[Change]:
+def pre_push_values(answers: dict) -> dict[str, str]:
+    return {"verify": verify_command(answers)}
+
+
+def verify_workflow_values(answers: dict) -> dict[str, str]:
+    return {"verify": verify_command(answers), "install": JS_CI_INSTALL if is_js(answers) else ""}
+
+
+def pre_push_after_plan(target: Path, answers: dict) -> str | None:
+    return text_after_plan(target, PRE_PUSH, "pre-push", pre_push_values(answers), planned=bool(answers.get("verify")))
+
+
+def plan_verification(target: Path, answers: dict) -> tuple[list[Change], list[str]]:
     verify = answers.get("verify")
     if not verify:
-        return []
-    changes = plan_copy(target, PRE_PUSH, "pre-push", {"verify": verify_command(answers)}, write_hook)
+        return [], []
+    changes, notes = plan_copy(target, PRE_PUSH, "pre-push", pre_push_values(answers), write_hook)
     # The verification runs before each push; a pre-commit hook that still runs it is replaced by the warnings.
     pre_commit = target / PRE_COMMIT
     if pre_commit.is_file() and verify in pre_commit.read_text(encoding="utf-8"):
         changes.append(Change(f"update {PRE_COMMIT} (warnings only, the verification moves to pre-push)",
                               write_hook(target, PRE_COMMIT, render("pre-commit"))))
     else:
-        changes += plan_copy(target, PRE_COMMIT, "pre-commit", {}, write_hook)
+        hook_changes, hook_notes = plan_copy(target, PRE_COMMIT, "pre-commit", {}, write_hook)
+        changes += hook_changes
+        notes += hook_notes
     if answers.get("ci"):
-        changes += plan_copy(target, VERIFY_WORKFLOW, "github-workflows/verify.yml",
-                             {"verify": verify_command(answers), "install": JS_CI_INSTALL if is_js(answers) else ""})
-    return changes
+        workflow_changes, workflow_notes = plan_copy(target, VERIFY_WORKFLOW, "github-workflows/verify.yml",
+                                                     verify_workflow_values(answers))
+        changes += workflow_changes
+        notes += workflow_notes
+    return changes, notes
 
 
 PRE_PUSH = ".githooks/pre-push"
 PRE_COMMIT = ".githooks/pre-commit"
 VERIFY_WORKFLOW = ".github/workflows/verify.yml"
+# Lines of a hand-edited copy's diff shown in its note: enough for a few edits, short for a rewritten file.
+COPY_DIFF_LINES = 40
+# Templates whose update changes the rules the architecture check applies.
+ARCHITECTURE_CHECKS = {"ArchitectureTest.cs", "ArchitectureTest.kt", "github-scripts/architecture.py"}
+ARCHITECTURE_UPDATE_NOTE = ("{} updated: run the architecture check and its tests, then declare the change in the "
+                            "PR's `## Architecture changes` section")
 # The scripts checking a PR description, which auto_merge.py imports (checked by tests/test_init_project.py).
 PR_SCRIPTS = {".github/scripts/pr_description.py": "github-scripts/pr_description.py",
               ".github/scripts/structure.py": "github-scripts/structure.py"}
@@ -1275,20 +1310,64 @@ def github_files(answers: dict) -> dict[str, str]:
     return {**files, **AUTO_MERGE_FILES} if answers.get("auto_merge") else files
 
 
+@dataclass(frozen=True)
+class Copy:
+    """A file of the project copied from a template: its state, the template's text and the file's."""
+    state: str  # "missing", "current", "past" (left untouched since a past version) or "edited"
+    wanted: str
+    text: str | None
+
+
+def copy_state(target: Path, relative: str, template: str, values: dict[str, str] | None) -> Copy:
+    """Compare the file with the template rendered with `values` (verbatim when they are None) and its past
+    versions, rendered with the same values: a copy rendered with other answers counts as edited."""
+    wanted = (TEMPLATES / template).read_text(encoding="utf-8") if values is None else render(template, **values)
+    path = target / relative
+    if not path.exists():
+        return Copy("missing", wanted, None)
+    text = path.read_text(encoding="utf-8")
+    if text == wanted:
+        return Copy("current", wanted, text)
+    return Copy("past" if templates_history.is_past_copy(template, text, values) else "edited", wanted, text)
+
+
+def text_after_plan(target: Path, relative: str, template: str, values: dict[str, str] | None,
+                    planned: bool) -> str | None:
+    """The file's text once the changes are applied, when plan_copy writes it if `planned`; None without a file."""
+    if not planned:
+        path = target / relative
+        return path.read_text(encoding="utf-8") if path.is_file() else None
+    copy = copy_state(target, relative, template, values)
+    return copy.text if copy.state == "edited" else copy.wanted
+
+
 def plan_copy(target: Path, relative: str, template: str, values: dict[str, str] | None = None,
-              writer: Callable[[Path, str, str], Callable[[], None]] | None = None) -> list[Change]:
-    """Write a template to a path that does not exist yet: rendered with `values`, or verbatim when they are None;
-    `writer(target, relative, text)` writes it (default: a plain file)."""
-    if (target / relative).exists():
-        return []
-    text = (TEMPLATES / template).read_text(encoding="utf-8") if values is None else render(template, **values)
+              writer: Callable[[Path, str, str], Callable[[], None]] | None = None) -> tuple[list[Change], list[str]]:
+    """Write a template rendered with `values` (verbatim when they are None) to a missing file or over an untouched
+    copy of a past version; a copy edited by hand is kept and reported with its diff. `writer(target, relative,
+    text)` writes the file (default: a plain file)."""
+    copy = copy_state(target, relative, template, values)
     write_text = writer or (lambda folder, path, content: write(folder / path, content))
-    return [Change(f"create {relative}", write_text(target, relative, text))]
+    if copy.state == "missing":
+        return [Change(f"create {relative}", write_text(target, relative, copy.wanted))], []
+    if copy.state == "past":
+        notes = [ARCHITECTURE_UPDATE_NOTE.format(relative)] if template in ARCHITECTURE_CHECKS else []
+        return [Change(f"update {relative} (untouched copy of a past template)",
+                       write_text(target, relative, copy.wanted))], notes
+    if copy.state == "edited":
+        return [], [f"{relative} edited by hand, kept; its diff from the current template:\n"
+                    + unified_diff(copy.wanted, copy.text, f"template {template}", relative, COPY_DIFF_LINES)]
+    return [], []
 
 
-def copy_templates(target: Path, files: dict[str, str]) -> list[Change]:
-    """Copy the templates verbatim to the paths that do not exist yet."""
-    return [change for path, template in files.items() for change in plan_copy(target, path, template)]
+def copy_templates(target: Path, files: dict[str, str]) -> tuple[list[Change], list[str]]:
+    """Copy the templates verbatim (plan_copy)."""
+    changes, notes = [], []
+    for path, template in files.items():
+        copied, copy_notes = plan_copy(target, path, template)
+        changes += copied
+        notes += copy_notes
+    return changes, notes
 
 
 def plan_auto_merge(answers: dict, repository: dict | None) -> list[str]:
@@ -1407,7 +1486,7 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
     architecture, architecture_notes = resolve_architecture(target, answers)
     answers = {**answers, "architecture": architecture}
     architecture_changes, more_notes = plan_architecture(target, answers)
-    architecture_notes += more_notes + private_words_notes(target)
+    architecture_notes += more_notes + private_words_notes(target, answers)
     settings, notes = plan_settings(target, answers, available_plugins() if available is None else available)
     connector_changes, connector_notes = plan_connectors(main, answers, local_config)
     settings += connector_changes
@@ -1421,13 +1500,17 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
     branch_changes, branch_notes = plan_branch_deletion(target, gh, repository)
     agents_changes, agents_notes = plan_agents_md(target, answers)
     document_changes, document_notes = plan_architecture_documents(target, answers)
-    changes = (plan_git(target, answers) + agents_changes + plan_principles(target, answers) + document_changes
+    principles_changes, copy_notes = plan_principles(target, answers)
+    verification_changes, verification_notes = plan_verification(target, answers)
+    github_changes, github_notes = copy_templates(target, github_files(answers))
+    copy_notes += verification_notes + github_notes
+    changes = (plan_git(target, answers) + agents_changes + principles_changes + document_changes
                + plan_claude_md(target, answers)
                + settings + glossary_changes
                + plan_lines(target, ".gitattributes", "gitattributes")
                + plan_lines(target, ".gitignore", "gitignore", (JS_GITIGNORE if is_js(answers) else "")
                             + (PYTHON_GITIGNORE if is_python(target, answers) else ""))
-               + plan_verification(target, answers) + copy_templates(target, github_files(answers))
+               + verification_changes + github_changes
                + architecture_changes + branch_changes
                + label_changes + journal_changes)
     claude_file = target / "CLAUDE.md"
@@ -1435,7 +1518,7 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
         claude_body = re.sub(r"(?m)^@\S+\s*$", "", claude_file.read_text(encoding="utf-8")).strip()
         if claude_body and not claude_body.startswith("## Claude Code"):
             notes.append("existing CLAUDE.md content was preserved; review it for shared sections that can move to AGENTS.md")
-    return changes, notes + agents_notes + document_notes + glossary_notes + architecture_notes + merge_notes + branch_notes + label_notes + journal_notes
+    return changes, notes + agents_notes + document_notes + copy_notes + glossary_notes + architecture_notes + merge_notes + branch_notes + label_notes + journal_notes
 
 
 def main() -> None:

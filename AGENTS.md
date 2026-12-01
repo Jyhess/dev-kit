@@ -18,6 +18,7 @@ Audience: the user (Jyhess), and readers of their methods. Stack: Python 3 scrip
 - `python3 -m unittest discover -s tests` — Tests
 - `sh .githooks/pre-push` — Verification (private words, ticket references, plugin manifests, tests)
 - `python3 plugins/core/scripts/doc_budget.py` — Markdown size budgets
+- `python3 plugins/core/scripts/templates_history.py` — Record the previous version of each changed template (after editing `plugins/core/templates/`)
 
 ## Documentation and tracking
 

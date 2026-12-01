@@ -51,7 +51,7 @@ Write the answers to a JSON file in the scratchpad (keys: `name`, `purpose`, `au
 python3 "<dev-kit>/plugins/core/scripts/init_project.py" <project dir> <answers.json>
 ```
 
-Show the user every `to do:` line and every `note:` line. For existing `AGENTS.md` and `CLAUDE.md` files, say which sections or import will be added, and that a former `@<glossary>` import is removed from `CLAUDE.md` (the `core` hook injects the glossary index instead). A section or Communication bullet identical to a past template copy of the shared rules is removed, since the `## Shared rules` section replaces it; a differing one is kept as a local deviation and its diff is shown as a `note:`; other sections are never changed or removed. When the glossary is created with entries, show it as a table. Wait for their agreement before writing anything.
+Show the user every `to do:` line and every `note:` line. For existing `AGENTS.md` and `CLAUDE.md` files, say which sections or import will be added, and that a former `@<glossary>` import is removed from `CLAUDE.md` (the `core` hook injects the glossary index instead). A section or Communication bullet identical to a past template copy of the shared rules is removed, since the `## Shared rules` section replaces it; a differing one is kept as a local deviation and its diff is shown as a `note:`; other sections are never changed or removed. A file copied from a template (hooks, workflows, `.github/scripts/`, design pages, `ArchitectureTest.*`) left untouched since a past version is updated; one edited by hand is kept and its diff from the current template is shown as a `note:`. When the glossary is created with entries, show it as a table. Wait for their agreement before writing anything.
 
 ## 4. Apply
 
