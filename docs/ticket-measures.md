@@ -42,7 +42,7 @@ A ticket whose sessions ran on another machine has no transcript measures: they 
 
 No measure is a target. The AI never optimises a measure that stays within its usual spread; `report` sets no goal and only says which values are unusual, to be understood:
 
-- usual spread: median ± SPREAD_MADS median absolute deviations of the SPREAD_WINDOW tickets merged before, the deviation counting as at least SPREAD_FLOOR of the median, so that a history of constant values flags no small change;
+- usual spread: median ± SPREAD_MADS median absolute deviations of the SPREAD_WINDOW tickets merged before, the deviation counting as at least SPREAD_FLOOR of the median, so that a history of constant values flags no small change, and the spread of a count (`bugs_after_merge` apart, the quality measure) as at least median ± COUNT_BAND events, so that one event against a median of 0 is not flagged;
 - below MIN_HISTORY previous values, nothing is flagged;
 - a flagged test measure is marked as an indicator.
 

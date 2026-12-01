@@ -12,11 +12,14 @@ from datetime import datetime
 MEASURES = ("quota_units", "quota_units_per_point", "user_interventions", "sessions", "review_rounds",
             "fix_pushes", "rebases", "bugs_after_merge", "tests_cpu_s", "tests")
 INDICATORS = {"tests_cpu_s", "tests", "rebases"}  # never an alarm alone
+# bugs_after_merge is left out: it is the quality measure, a single bug is flagged
+COUNTS = {"user_interventions", "sessions", "review_rounds", "fix_pushes", "rebases", "tests"}
 
 SPREAD_WINDOW = 20      # previous tickets the usual spread is computed on
 SPREAD_MADS = 3         # a value farther than this many MADs from the median is outside the usual spread
 MIN_HISTORY = 5         # below this many previous values, no flag
 SPREAD_FLOOR = 0.1      # the MAD counts as at least this share of the median: a constant history flags no small change
+COUNT_BAND = 1          # the usual spread of a count is at least median ± this many events: one event against a median of 0 is not flagged, two are
 DRIFT_MADS = 1          # a period median farther than this many MADs from the one before drifts
 
 
@@ -26,17 +29,19 @@ def median(values: list[float]) -> float:
     return s[mid] if len(s) % 2 else (s[mid - 1] + s[mid]) / 2
 
 
-def mad(values: list[float], m: float) -> float:
-    """The median absolute deviation of the values from their median `m`, floored at SPREAD_FLOOR of `m`."""
-    return max(median([abs(v - m) for v in values]), SPREAD_FLOOR * abs(m))
+def mad(name: str, values: list[float], m: float) -> float:
+    """The median absolute deviation of the values of measure `name` from their median `m`, floored at SPREAD_FLOOR
+    of `m`, and at COUNT_BAND / SPREAD_MADS for a count."""
+    floor = COUNT_BAND / SPREAD_MADS if name in COUNTS else 0
+    return max(median([abs(v - m) for v in values]), SPREAD_FLOOR * abs(m), floor)
 
 
-def spread(values: list[float]) -> tuple[float, float] | None:
-    """(median, floored MAD) of the values; None below MIN_HISTORY values."""
+def spread(name: str, values: list[float]) -> tuple[float, float] | None:
+    """(median, floored MAD) of the values of measure `name`; None below MIN_HISTORY values."""
     if len(values) < MIN_HISTORY:
         return None
     m = median(values)
-    return m, mad(values, m)
+    return m, mad(name, values, m)
 
 
 def flags(rows: list[dict], index: int) -> dict[str, dict]:
@@ -48,7 +53,7 @@ def flags(rows: list[dict], index: int) -> dict[str, dict]:
         if value is None:
             continue
         past = [r[name] for r in rows[max(0, index - SPREAD_WINDOW):index] if r.get(name) is not None]
-        usual = spread(past)
+        usual = spread(name, past)
         if usual is None:
             continue
         m, mad = usual
@@ -74,13 +79,13 @@ def period(rows: list[dict], since: datetime | None) -> dict[str, dict]:
         if not values:
             continue
         m = median(values)
-        before = spread([r[name] for r in rows[:start] if r.get(name) is not None][-SPREAD_WINDOW:])
+        before = spread(name, [r[name] for r in rows[:start] if r.get(name) is not None][-SPREAD_WINDOW:])
         drift = None
         if since is not None and before is not None:
             drift = {"before_median": before[0], "before_mad": before[1],
                      "drifted": abs(m - before[0]) > DRIFT_MADS * before[1]}
         out[name] = {"tickets": len(values), "median": m,
-                     "mad": mad(values, m),
+                     "mad": mad(name, values, m),
                      "outside": [rows[i]["ticket"] for i in range(start, len(rows)) if name in flags(rows, i)],
                      "drift": drift, "indicator": name in INDICATORS}
     return out
