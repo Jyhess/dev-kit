@@ -53,16 +53,6 @@ NOT_PUBLIC = {"PRIVATE", "INTERNAL"}
 GH_TIMEOUT_SECONDS = 10
 
 
-def git(repo: Path, *args: str, check: bool = True) -> str | None:
-    """Output of git, decoded as UTF-8 whatever the locale; None when it fails and `check` is False."""
-    result = subprocess.run(["git", "-C", str(repo), "-c", "core.quotePath=false", *args], capture_output=True)
-    if result.returncode != 0:
-        if check:
-            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
-        return None
-    return result.stdout.decode("utf-8", errors="replace")
-
-
 def default_list(repo: Path) -> Path:
     """`.private-words` of the main clone, also when `repo` is a worktree."""
     return (repository.main_clone(repo) or repo) / LIST_NAME
@@ -77,7 +67,7 @@ def shared_list() -> Path | None:
 def own_names(repo: Path) -> set[str]:
     """Names of the project: its main clone's folder and its `origin` repository, without case."""
     names = {(repository.main_clone(repo) or repo).resolve().name}
-    url = git(repo, "remote", "get-url", "origin", check=False)
+    url = repository.output(repo, "remote", "get-url", "origin")
     if url and url.strip():
         names.add(re.sub(r"\.git$", "", re.split(r"[/:\\]", url.strip().rstrip("/"))[-1]))
     return {name.casefold() for name in names if name}
@@ -98,7 +88,7 @@ def gh_visibility(url: str) -> str | None:
 
 def is_private(repo: Path, remote: str) -> bool:
     """True when the remote (a name, else a URL) is a private or internal GitHub repository; False if unknown."""
-    url = (git(repo, "remote", "get-url", remote, check=False) or remote).strip()
+    url = (repository.output(repo, "remote", "get-url", remote) or remote).strip()
     return bool(GITHUB_URL.search(url)) and gh_visibility(url) in NOT_PUBLIC
 
 
@@ -125,9 +115,9 @@ def commits(repo: Path, ranges: list[list[str]]) -> list[str]:
     """Commits of the ranges, each once; a range whose remote sha is unknown here falls back to no remote ref."""
     found: dict[str, None] = {}
     for args in ranges:
-        out = git(repo, "rev-list", *args, check=False)
+        out = repository.output(repo, "rev-list", *args)
         if out is None:
-            out = git(repo, "rev-list", args[0].split("..")[-1], "--not", "--remotes")
+            out = repository.run(repo, "rev-list", args[0].split("..")[-1], "--not", "--remotes", check=True).stdout
         found.update(dict.fromkeys(out.split()))
     return list(found)
 
@@ -135,12 +125,13 @@ def commits(repo: Path, ranges: list[list[str]]) -> list[str]:
 def commit_findings(repo: Path, sha: str, words: list[str]) -> list[str]:
     """`sha path:line: word` for a word in an added line, `sha path: word` in a path, `sha (message): word`."""
     short = sha[:12]
-    message = git(repo, "log", "-1", "--format=%B", sha).casefold()
+    message = repository.run(repo, "log", "-1", "--format=%B", sha, check=True).stdout.casefold()
     found = [f"{short} (message): {word}" for word in words if word in message]
     show = ("show", "--format=", "--no-renames", "--diff-merges=first-parent")
-    for path in git(repo, *show, "--name-only", "--diff-filter=d", "-z", sha).split("\0"):
+    for path in repository.run(repo, *show, "--name-only", "--diff-filter=d", "-z", sha, check=True).stdout.split("\0"):
         found += [f"{short} {path}: {word}" for word in words if path and word in path.casefold()]
-    diff = git(repo, *show, "--patch", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", sha)
+    diff = repository.run(repo, *show, "--patch", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", sha,
+                          check=True).stdout
     path, number, header = "", 0, False
     for line in diff.splitlines():
         if line.startswith("diff --git "):

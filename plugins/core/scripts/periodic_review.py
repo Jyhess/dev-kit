@@ -33,6 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "templates" / "github-scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import github_api  # noqa: E402
+import repository  # noqa: E402
 from pr_description import CANDIDATES, COMMENT, sections  # noqa: E402
 
 TAG_PREFIX = "review/"
@@ -42,11 +43,6 @@ PR_LIMIT = 1000  # merged pull requests read when the period is the whole histor
 DECISION_LINE = re.compile(r"^- (keep|undo \S+|ticket \S+|drop: [^|]+|defer) \| "
                            r"(architecture|decision|measure|candidate) \| (.+)$")
 LOOKS_LIKE_DECISION = re.compile(r"^- .*\|")
-
-
-def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8",
-                          check=True).stdout
 
 
 class GitHub:
@@ -64,7 +60,7 @@ def utc(text: str) -> datetime:
 
 
 def previous_tag(repo: Path) -> str | None:
-    tags = git(repo, "tag", "--list", TAG_PREFIX + "*", "--sort=-refname").split()
+    tags = repository.run(repo, "tag", "--list", TAG_PREFIX + "*", "--sort=-refname", check=True).stdout.split()
     return tags[0] if tags else None
 
 
@@ -73,7 +69,7 @@ def added_decisions(repo: Path, tag: str | None, path: str) -> list[dict]:
     whose `contested` part was removed is not added."""
     def lines(ref: str) -> list[str]:
         try:
-            text = git(repo, "show", f"{ref}:{path}")
+            text = repository.run(repo, "show", f"{ref}:{path}", check=True).stdout
         except subprocess.CalledProcessError:
             return []
         return [line[2:].strip() for line in text.splitlines() if line.startswith("- ")]
@@ -99,11 +95,11 @@ def candidate_criteria(prs: list[dict], since: datetime | None) -> list[dict]:
 
 def collect(repo: Path, decisions: str, github, now: datetime) -> dict:
     tag = previous_tag(repo)
-    since = utc(git(repo, "log", "-1", "--format=%cI", tag).strip()) if tag else None
+    since = utc(repository.run(repo, "log", "-1", "--format=%cI", tag, check=True).stdout.strip()) if tag else None
     today = TAG_PREFIX + now.astimezone().date().isoformat()
     prs = github.merged_prs(since)
     return {"previous_tag": tag, "since": since.isoformat() if since else None, "tag": today,
-            "tag_exists": bool(git(repo, "tag", "--list", today).strip()),
+            "tag_exists": bool(repository.run(repo, "tag", "--list", today, check=True).stdout.strip()),
             "decisions": added_decisions(repo, tag, decisions),
             "candidate_criteria": candidate_criteria(prs, since), "pr_limit_reached": len(prs) >= PR_LIMIT}
 

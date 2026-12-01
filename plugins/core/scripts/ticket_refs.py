@@ -24,7 +24,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vocabulary_check import git, read_text, staged_lines, tracked_files  # noqa: E402
+from repository import output, read_text, staged_lines, tracked_files  # noqa: E402
 
 IGNORE_FILE = ".ticket-refs-ignore"
 REFERENCE = re.compile(
@@ -90,7 +90,7 @@ def main() -> None:
     parser.add_argument("--staged", action="store_true", help="warn about the added lines of the staged changes")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    project = Path((git(args.project, "rev-parse", "--show-toplevel") or str(args.project)).strip())
+    project = Path((output(args.project, "rev-parse", "--show-toplevel") or str(args.project)).strip())
     patterns = ignore_patterns(project)
     lines = staged_lines(project) if args.staged else tree_lines(project, patterns)
     found = find(lines, patterns)

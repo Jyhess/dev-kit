@@ -50,6 +50,7 @@ COLLECT_LOOKBACK_H = 72
 GAP_LOOKBACK_DAYS = 7
 GRACE_MIN = 20  # time left to the hourly task before a slot counts as a gap
 PULL_EVERY_MIN = 10
+GIT_TIMEOUT_S = 20
 PULL_TIMEOUT_S = 60  # background pull of `check`
 
 REPOS_FILE = "repos.json"
@@ -147,12 +148,6 @@ def now():
     return dt.datetime.now().astimezone()
 
 
-def git(repo: Path, *args: str, timeout: float = 20) -> subprocess.CompletedProcess:
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                          encoding="utf-8", timeout=timeout, env=env)
-
-
 # ---------------------------------------------------------------- watched repositories
 
 def watched_names(journal: Path) -> list[str]:
@@ -200,7 +195,7 @@ def register(journal: Path, targets: list[Path]) -> list[str]:
 def project_name(path: str) -> str:
     """Name of the GitHub repository of a folder (its origin), or the folder's name."""
     try:
-        url = git(Path(path), "remote", "get-url", "origin", timeout=5).stdout.strip()
+        url = repository.run(Path(path), "remote", "get-url", "origin", timeout=5).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         url = ""
     if url:
@@ -387,8 +382,8 @@ def scan_commits(repos, start, end):
         if not Path(repo).is_dir():
             return ""
         try:
-            return git(Path(repo), "log", "--walk-reflogs", "--all",
-                       "--format=%H%x1f%h%x1f%cI%x1f%gs%x1f%s").stdout
+            return repository.run(Path(repo), "log", "--walk-reflogs", "--all",
+                                  "--format=%H%x1f%h%x1f%cI%x1f%gs%x1f%s", timeout=GIT_TIMEOUT_S).stdout
         except (OSError, subprocess.SubprocessError):
             return ""
 
@@ -493,7 +488,7 @@ def detach(command):
 
 def pull_now(journal):
     try:
-        git(journal, "pull", "--rebase", "--autostash", "--quiet", timeout=PULL_TIMEOUT_S)
+        repository.run(journal, "pull", "--rebase", "--autostash", "--quiet", timeout=PULL_TIMEOUT_S)
     except (OSError, subprocess.SubprocessError):
         pass
 
@@ -517,15 +512,15 @@ def pull(journal, force=False):
 
 def commit_and_push(journal, paths, message) -> bool:
     """Commit the paths and push; False when there was nothing to commit."""
-    if git(journal, "add", *paths).returncode != 0:
+    if repository.run(journal, "add", *paths, timeout=GIT_TIMEOUT_S).returncode != 0:
         sys.exit("git add a échoué dans le dépôt du journal.")
-    if git(journal, "diff", "--cached", "--quiet").returncode == 0:
+    if repository.run(journal, "diff", "--cached", "--quiet", timeout=GIT_TIMEOUT_S).returncode == 0:
         return False
-    if git(journal, "commit", "--quiet", "-m", message).returncode != 0:
+    if repository.run(journal, "commit", "--quiet", "-m", message, timeout=GIT_TIMEOUT_S).returncode != 0:
         sys.exit("git commit a échoué dans le dépôt du journal.")
     for _ in range(2):
-        git(journal, "pull", "--rebase", "--autostash", "--quiet", timeout=30)
-        if git(journal, "push", "--quiet", timeout=30).returncode == 0:
+        repository.run(journal, "pull", "--rebase", "--autostash", "--quiet", timeout=30)
+        if repository.run(journal, "push", "--quiet", timeout=30).returncode == 0:
             return True
     sys.exit("Échec du push du journal.")
 

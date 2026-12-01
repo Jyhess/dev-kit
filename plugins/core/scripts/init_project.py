@@ -1235,11 +1235,6 @@ def private_words_notes(target: Path, answers: dict) -> list[str]:
     return []
 
 
-def git(target: Path, *args: str) -> subprocess.CompletedProcess:
-    """A git command run in the project, its output captured."""
-    return subprocess.run(["git", "-C", str(target), *args], capture_output=True, text=True, encoding="utf-8")
-
-
 def write_hook(target: Path, relative: str, text: str) -> Callable[[], None]:
     """Write a Git hook, executable on this machine and, through the index, on every clone: chmod does nothing on
     Windows. plan_git's `git init` comes first, so the repository exists when the hook is written."""
@@ -1247,7 +1242,7 @@ def write_hook(target: Path, relative: str, text: str) -> Callable[[], None]:
         path = target / relative
         write(path, text)()
         path.chmod(path.stat().st_mode | 0o111)
-        result = git(target, "update-index", "--add", "--chmod=+x", relative)
+        result = repository.run(target, "update-index", "--add", "--chmod=+x", relative)
         if result.returncode != 0:
             raise RuntimeError(f"git update-index --chmod=+x {relative} failed: {result.stderr.strip()}")
     return do
@@ -1387,18 +1382,18 @@ def plan_auto_merge(answers: dict, github_repo: dict | None) -> list[str]:
 
 
 def git_config(target: Path) -> str:
-    return git(target, "config", "--local", "core.hooksPath").stdout.strip()
+    return repository.run(target, "config", "--local", "core.hooksPath").stdout.strip()
 
 
 def plan_git(target: Path, answers: dict) -> list[Change]:
     changes = []
     is_repo = (target / ".git").exists()
     if not is_repo:
-        changes.append(Change("git init (branch main)", lambda: subprocess.run(
-            ["git", "-C", str(target), "init", "-q", "-b", "main"], check=True)))
+        changes.append(Change("git init (branch main)", lambda: repository.run(
+            target, "init", "-q", "-b", "main", check=True)))
     if answers.get("verify") and (not is_repo or git_config(target) != ".githooks"):
-        changes.append(Change("point Git hooks at .githooks", lambda: subprocess.run(
-            ["git", "-C", str(target), "config", "core.hooksPath", ".githooks"], check=True)))
+        changes.append(Change("point Git hooks at .githooks", lambda: repository.run(
+            target, "config", "core.hooksPath", ".githooks", check=True)))
     return changes
 
 
@@ -1417,7 +1412,7 @@ def ready_label(answers: dict) -> tuple[str, str]:
 
 
 def has_github_remote(target: Path) -> bool:
-    return (target / ".git").exists() and "github.com" in git(target, "remote", "-v").stdout
+    return (target / ".git").exists() and "github.com" in repository.run(target, "remote", "-v").stdout
 
 
 def github_repository(target: Path, gh: Callable[..., str | None]) -> dict | None:

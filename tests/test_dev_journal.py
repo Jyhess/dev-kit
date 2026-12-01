@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import warnings
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -234,13 +235,10 @@ class DevJournalTest(unittest.TestCase):
         state = self.dev / "state.json"
         self.addCleanup(setattr, dev_journal, "STATE", dev_journal.STATE)
         dev_journal.STATE = state
-        synchronous = dev_journal.git
-        self.addCleanup(setattr, dev_journal, "git", synchronous)
-        dev_journal.git = None  # the hook itself runs no git command
-        with warnings.catch_warnings():
+        # the hook itself runs no git command
+        with warnings.catch_warnings(), mock.patch.object(dev_journal.repository, "run", None):
             warnings.simplefilter("ignore", ResourceWarning)  # the pull outlives the hook on purpose
             dev_journal.pull(mac)
-        dev_journal.git = synchronous
         self.assertIn("last_pull", json.loads(state.read_text(encoding="utf-8")))
         deadline = dt.datetime.now() + dt.timedelta(seconds=20)
         while "later entry" not in git(mac, "log", "-1", "--format=%s") and dt.datetime.now() < deadline:
