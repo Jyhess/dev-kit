@@ -26,12 +26,17 @@ def median(values: list[float]) -> float:
     return s[mid] if len(s) % 2 else (s[mid - 1] + s[mid]) / 2
 
 
+def mad(values: list[float], m: float) -> float:
+    """The median absolute deviation of the values from their median `m`, floored at SPREAD_FLOOR of `m`."""
+    return max(median([abs(v - m) for v in values]), SPREAD_FLOOR * abs(m))
+
+
 def spread(values: list[float]) -> tuple[float, float] | None:
-    """(median, MAD floored at SPREAD_FLOOR of the median) of the values; None below MIN_HISTORY values."""
+    """(median, floored MAD) of the values; None below MIN_HISTORY values."""
     if len(values) < MIN_HISTORY:
         return None
     m = median(values)
-    return m, max(median([abs(v - m) for v in values]), SPREAD_FLOOR * abs(m))
+    return m, mad(values, m)
 
 
 def flags(rows: list[dict], index: int) -> dict[str, dict]:
@@ -75,7 +80,7 @@ def period(rows: list[dict], since: datetime | None) -> dict[str, dict]:
             drift = {"before_median": before[0], "before_mad": before[1],
                      "drifted": abs(m - before[0]) > DRIFT_MADS * before[1]}
         out[name] = {"tickets": len(values), "median": m,
-                     "mad": max(median([abs(v - m) for v in values]), SPREAD_FLOOR * abs(m)),
+                     "mad": mad(values, m),
                      "outside": [rows[i]["ticket"] for i in range(start, len(rows)) if name in flags(rows, i)],
                      "drift": drift, "indicator": name in INDICATORS}
     return out
