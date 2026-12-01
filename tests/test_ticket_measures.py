@@ -296,10 +296,12 @@ class GitTest(unittest.TestCase):
 
 class RunTestsAliasTest(unittest.TestCase):
     def test_the_old_run_tests_command_of_existing_hooks_still_records(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,                 mock.patch("sys.stdin", io.StringIO("exit 4")):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
+                mock.patch("sys.stdin", io.StringIO("exit 4")):
             code = tm.main(["--measures", tmp, "--project", "p", "run-tests"])
             [row] = tm.record_tests.tests_runs(Path(tmp) / "p")
         self.assertEqual((code, row["exit"]), (4, 4))
+
 
 class PatchTest(unittest.TestCase):
     def test_a_rebase_keeps_the_signature_a_changed_line_does_not(self):
