@@ -20,7 +20,7 @@ fi
 
 # The tests create their own repositories: they must not inherit the hook's Git environment.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
-# The tests' CPU time is recorded for the branch in the journal clone (scripts/ticket_measures.py), none without it.
-python3 scripts/ticket_measures.py run-tests <<'VERIFY'
+# The tests' CPU time is recorded for the branch in the journal clone, none without it.
+python3 plugins/dev-journal/scripts/record_tests.py <<'VERIFY'
 python3 -m unittest discover -s tests -q
 VERIFY

@@ -89,6 +89,22 @@ class FakeGh:
         return None
 
 
+class PrePushNotesTest(unittest.TestCase):
+    def test_a_hook_recording_through_ticket_measures_is_told_to_call_record_tests(self):
+        old = ('#!/bin/sh\npython3 "$DEV_KIT/plugins/core/scripts/private_words.py"\n'
+               'if [ -f "$DEV_KIT/scripts/ticket_measures.py" ]; then\n'
+               '  python3 "$DEV_KIT/scripts/ticket_measures.py" run-tests <<\'VERIFY\'\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            hook = Path(tmp) / ".githooks" / "pre-push"
+            hook.parent.mkdir()
+            hook.write_text(old, encoding="utf-8")
+            [note] = init_project.pre_push_notes(Path(tmp), {})
+            self.assertIn("record_tests.py", note)
+            hook.write_text(old.replace("scripts/ticket_measures.py\" run-tests",
+                                        "plugins/dev-journal/scripts/record_tests.py\""), encoding="utf-8")
+            self.assertEqual(init_project.pre_push_notes(Path(tmp), {}), [])
+
+
 class InitProjectTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

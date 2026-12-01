@@ -36,7 +36,7 @@ A ticket whose sessions ran on another machine has no transcript measures: they 
 `<journal clone>/measures/<project>/`, private and shared between machines, committed by the journal's hourly sync:
 
 - `tickets.jsonl`: one row per merged pull request, sorted by merge date; `update` adds the missing ones and recounts the bugs of the recent ones.
-- `tests-<machine>.jsonl`: one row per pre-push run (branch, commit, exit code, CPU seconds), written by `run-tests`, which the pre-push hook of dev-kit and of the projects it generates goes through; nothing is written without a journal clone, as in CI.
+- `tests-<machine>.jsonl`: one row per pre-push run (branch, commit, exit code, CPU seconds), written by `plugins/dev-journal/scripts/record_tests.py`, which the pre-push hook of dev-kit and of the projects it generates goes through; nothing is written without a journal clone, as in CI.
 
 ## Usual spread
 

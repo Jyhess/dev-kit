@@ -293,19 +293,13 @@ class GitTest(unittest.TestCase):
             self.assertEqual(tm.count_tests(repo, "HEAD"), {"Shop.Tests": 2, "domain": 1, "tests": 2})
             self.assertIsNone(tm.count_tests(repo, "0" * 40))
 
-    def test_run_tests_records_the_cpu_time_of_the_process_tree_and_keeps_the_exit_code(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            folder = Path(tmp) / "m"
-            exe = Path(sys.executable).as_posix()
-            code = tm.run_tests(f'"{exe}" -c "sum(range(10**7))"; exit 3', ROOT, folder)
-            [row] = [json.loads(line) for path in folder.glob("tests-*.jsonl")
-                     for line in path.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(code, 3)
-        self.assertEqual(row["exit"], 3)
-        self.assertGreater(row["cpu_s"], 0.05)
-        self.assertTrue(row["branch"])
-        self.assertEqual(tm.run_tests("exit 0", ROOT, None), 0)
 
+class RunTestsAliasTest(unittest.TestCase):
+    def test_the_old_run_tests_command_of_existing_hooks_still_records(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,                 mock.patch("sys.stdin", io.StringIO("exit 4")):
+            code = tm.main(["--measures", tmp, "--project", "p", "run-tests"])
+            [row] = tm.record_tests.tests_runs(Path(tmp) / "p")
+        self.assertEqual((code, row["exit"]), (4, 4))
 
 class PatchTest(unittest.TestCase):
     def test_a_rebase_keeps_the_signature_a_changed_line_does_not(self):

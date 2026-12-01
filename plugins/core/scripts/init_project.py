@@ -556,6 +556,10 @@ def pre_push_notes(target: Path, answers: dict) -> list[str]:
         notes.append("add the private_words.py check of dev-kit's templates/pre-push to .githooks/pre-push; it reads "
                      "the pushed refs on stdin (--stdin-refs): if the hook also reads them, capture them first "
                      "(REFS=\"$(cat)\") and pass them to both (printf '%s\\n' \"$REFS\" | ...)")
+    if "ticket_measures.py\" run-tests" in hook:
+        notes.append("in .githooks/pre-push, record the verification's CPU time with "
+                     "plugins/dev-journal/scripts/record_tests.py instead of scripts/ticket_measures.py run-tests, "
+                     "as in dev-kit's templates/pre-push")
     return notes
 
 

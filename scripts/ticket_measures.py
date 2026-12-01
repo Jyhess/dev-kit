@@ -4,7 +4,6 @@
     python3 scripts/ticket_measures.py update [--points 33=3 ...] [--limit 50]   # add the merged PRs missing
     python3 scripts/ticket_measures.py report [--last 10] [--json]               # measures and flags
     python3 scripts/ticket_measures.py period [--since <ISO date-time>] [--json] # spread and drift over a period
-    python3 scripts/ticket_measures.py run-tests < command                       # pre-push: tests CPU time
 
 `update` adds one row per merged pull request of the current repository missing
 from the history, and refreshes the bugs of the rows merged in the last
@@ -15,7 +14,8 @@ answers to questions) come from them, each session's split between the branches
 it ran on by its share of turns on each. Review rounds, fix pushes and rebases
 after the opening come from GitHub (`gh`); bugs after the merge from GitHub, and for a
 Linear ticket (`ABC-12`) also from Linear (`linear_api.py`; without its key
-`LINEAR_API_KEY`, they stay unknown); the tests' CPU time from the pre-push runs recorded by `run-tests`; the tests per layer are counted in the
+`LINEAR_API_KEY`, they stay unknown); the tests' CPU time from the pre-push runs recorded by
+`plugins/dev-journal/scripts/record_tests.py`; the tests per layer are counted in the
 merge commit.
 
 The history lives in the journal clone, `<journal>/measures/<project>/`
@@ -26,21 +26,16 @@ previous tickets) and flags a value farther than SPREAD_MADS MADs from the
 median; it sets no goal. `period` summarises each measure over the tickets merged
 after `--since` (the whole history without it): the tickets outside their usual
 spread, and the drift of the period's median, farther than DRIFT_MADS MADs from
-that of the SPREAD_WINDOW tickets merged before (scripts/measure_spread.py). `run-tests` reads a shell command on stdin, runs it with
-`sh`, records the CPU time of its whole process tree for the current branch (no
-record without a journal clone, as in CI) and exits with its exit code.
+that of the SPREAD_WINDOW tickets merged before (scripts/measure_spread.py).
 """
 
 from __future__ import annotations
 
 import argparse
-import ctypes
 import json
-import os
 import re
 import subprocess
 import sys
-import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -52,6 +47,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "plugins" / "tracking-linear" / "scripts"))
 sys.path.insert(0, str(ROOT / "plugins" / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
+import record_tests  # noqa: E402
 import repository  # noqa: E402
 import github_api  # noqa: E402
 import linear_api  # noqa: E402
@@ -70,7 +66,6 @@ BUG_HEADINGS = ("## Steps to reproduce", "## Étapes pour reproduire")
 TICKET_IN_BRANCH = re.compile(r"(?:^|/)([A-Za-z][A-Za-z0-9]*-\d+|\d+)-")
 TEST_PATTERN = r"^\s*(async\s+)?def test_|@Test\b|\[(Fact|Theory|Test|TestMethod)\b|#\[test\]|^\s*(it|test)\("
 TEST_DIRS = {"test", "tests", "Tests", "spec", "__tests__"}
-CREATE_SUSPENDED = 0x4
 GIT_TIMEOUT_S = 60
 FORCE_PUSHES = """query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
   pullRequest(number: $number) { timelineItems(itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT], first: 100) {
@@ -347,10 +342,6 @@ def write_rows(path: Path, rows: list[dict]) -> None:
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
 
 
-def tests_runs(folder: Path) -> list[dict]:
-    return [r for path in sorted(folder.glob("tests-*.jsonl")) for r in read_rows(path)]
-
-
 def update(history: Path, github, linear, repo: Path, sessions_root: Path, points: dict[str, float], limit: int,
            today: datetime) -> list[dict]:
     """Add the merged PRs missing from the history, refresh recent bugs and the given points; the new rows."""
@@ -361,7 +352,7 @@ def update(history: Path, github, linear, repo: Path, sessions_root: Path, point
     if missing:
         oldest = min(token_usage.parse_time(pr["createdAt"]) for pr in missing)
         by_branch = sessions_by_branch(sessions_root, oldest - timedelta(days=SESSION_LOOKBACK_DAYS))
-        runs = tests_runs(history.parent)
+        runs = record_tests.tests_runs(history.parent)
         for pr in missing:
             sha = (pr.get("mergeCommit") or {}).get("oid")
             added.append(measure(pr, by_branch.get(pr["headRefName"], []), github, linear, runs,
@@ -425,64 +416,6 @@ def period_report(summary: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
-# --- Tests CPU time ---------------------------------------------------------------------------------------------
-
-class _Accounting(ctypes.Structure):
-    _fields_ = [("TotalUserTime", ctypes.c_int64), ("TotalKernelTime", ctypes.c_int64),
-                ("ThisPeriodTotalUserTime", ctypes.c_int64), ("ThisPeriodTotalKernelTime", ctypes.c_int64),
-                ("TotalPageFaultCount", ctypes.c_uint32), ("TotalProcesses", ctypes.c_uint32),
-                ("ActiveProcesses", ctypes.c_uint32), ("TotalTerminatedProcesses", ctypes.c_uint32)]
-
-
-def run_with_cpu(command: list[str]) -> tuple[int, float]:
-    """Run `command`; its exit code and the CPU seconds (user + system) of its whole process tree."""
-    if os.name != "nt":
-        import resource
-        before = resource.getrusage(resource.RUSAGE_CHILDREN)
-        code = subprocess.run(command).returncode
-        after = resource.getrusage(resource.RUSAGE_CHILDREN)
-        return code, (after.ru_utime - before.ru_utime) + (after.ru_stime - before.ru_stime)
-    # Windows: a job object sums the CPU time of every process started in it.
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.CreateJobObjectW.restype = ctypes.c_void_p
-    job = kernel.CreateJobObjectW(None, None)
-    # The app execution aliases of WindowsApps (python3) start their program outside the job: try them last.
-    paths = os.environ.get("PATH", "").split(os.pathsep)
-    env = dict(os.environ, PATH=os.pathsep.join(sorted(paths, key=lambda p: "WindowsApps" in p)))
-    # Started suspended, so that it is in the job before it can start any child.
-    process = subprocess.Popen(command, creationflags=CREATE_SUSPENDED, env=env)
-    handle = ctypes.c_void_p(int(process._handle))
-    kernel.AssignProcessToJobObject(ctypes.c_void_p(job), handle)
-    ctypes.WinDLL("ntdll").NtResumeProcess(handle)
-    code = process.wait()
-    info = _Accounting()
-    kernel.QueryInformationJobObject(ctypes.c_void_p(job), 1, ctypes.byref(info), ctypes.sizeof(info), None)
-    kernel.CloseHandle(ctypes.c_void_p(job))
-    return code, (info.TotalUserTime + info.TotalKernelTime) / 1e7
-
-
-def machine_name() -> str:
-    return re.sub(r"[^\w.-]", "_", dev_journal.machine())
-
-
-def current(repo: Path) -> tuple[str, str]:
-    def rev_parse(*args):
-        return repository.run(repo, "rev-parse", *args, timeout=GIT_TIMEOUT_S).stdout.strip()
-    return rev_parse("--abbrev-ref", "HEAD"), rev_parse("HEAD")
-
-
-def run_tests(script: str, repo: Path, folder: Path | None, clock=time.time) -> int:
-    code, cpu = run_with_cpu(["sh", "-c", script])
-    if folder is not None:
-        branch, sha = current(repo)
-        path = folder / f"tests-{dev_journal.machine()}.jsonl"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.fromtimestamp(clock(), timezone.utc).isoformat(timespec="seconds")
-        with path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"branch": branch, "sha": sha, "at": stamp, "exit": code, "cpu_s": round(cpu, 2)}) + "\n")
-    return code
-
-
 # --- Command line -----------------------------------------------------------------------------------------------
 
 def parse_points(values: list[str]) -> dict[str, float]:
@@ -512,14 +445,15 @@ def main(argv: list[str] | None = None) -> int:
     per = sub.add_parser("period", help="spread and drift of each measure over the tickets merged since a date")
     per.add_argument("--since", type=datetime.fromisoformat, help="ISO date-time with offset; none: the whole history")
     per.add_argument("--json", action="store_true")
-    sub.add_parser("run-tests", help="run the shell command read on stdin and record its CPU time")
+    # Kept for the pre-push hooks written before record_tests.py, which init_project tells to call it instead.
+    sub.add_parser("run-tests", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
     folder = dev_journal.measures_folder(args.repo, args.project, args.measures)
     if args.command == "run-tests":
-        return run_tests(sys.stdin.read(), args.repo, folder)
+        return record_tests.record(sys.stdin.read(), args.repo, folder)
     if folder is None:
         sys.exit("no journal clone: run `python3 scripts/install.py --journal-url <URL>` in dev-kit")
     history = folder / "tickets.jsonl"
