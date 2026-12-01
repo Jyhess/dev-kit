@@ -546,14 +546,17 @@ def architecture_verification_notes(target: Path, answers: dict) -> list[str]:
     return notes
 
 
-def private_words_notes(target: Path, answers: dict) -> list[str]:
-    """Say when the pre-push hook kept by the plan lacks the private-words check of the template."""
+def pre_push_notes(target: Path, answers: dict) -> list[str]:
+    """Say what the pre-push hook kept by the plan lacks of the template."""
     hook = verification_after_plan(target, answers, PRE_PUSH)
-    if hook is not None and "private_words.py" not in hook:
-        return ["add the private_words.py check of dev-kit's templates/pre-push to .githooks/pre-push; it reads the "
-                "pushed refs on stdin (--stdin-refs): if the hook also reads them, capture them first "
-                "(REFS=\"$(cat)\") and pass them to both (printf '%s\\n' \"$REFS\" | ...)"]
-    return []
+    if hook is None:
+        return []
+    notes = []
+    if "private_words.py" not in hook:
+        notes.append("add the private_words.py check of dev-kit's templates/pre-push to .githooks/pre-push; it reads "
+                     "the pushed refs on stdin (--stdin-refs): if the hook also reads them, capture them first "
+                     "(REFS=\"$(cat)\") and pass them to both (printf '%s\\n' \"$REFS\" | ...)")
+    return notes
 
 
 def write_hook(target: Path, relative: str, text: str) -> Callable[[], None]:
@@ -750,7 +753,7 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
     answers = {**answers, "architecture": architecture}
     architecture_changes, more_notes = init_architecture.plan_architecture(target, answers)
     architecture_notes += (more_notes + architecture_verification_notes(target, answers)
-                           + private_words_notes(target, answers))
+                           + pre_push_notes(target, answers))
     settings, notes = plan_settings(target, answers, available_plugins() if available is None else available)
     connector_changes, connector_notes = plan_connectors(main, answers, local_config)
     settings += connector_changes

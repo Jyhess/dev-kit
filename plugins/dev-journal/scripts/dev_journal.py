@@ -144,6 +144,14 @@ def config(journal: Path | None = None) -> dict:
     return {**cfg, "machine": machine(), "journal": journal}
 
 
+def measures_folder(repo: Path, project: str | None = None, root: Path | None = None) -> Path | None:
+    """The measures history of a project (docs/ticket-measures.md): `<root>/<project>`, `root` by default the
+    journal's `measures`, `project` the name of the repository's main clone; None without a journal clone."""
+    journal = journal_folder()
+    root = root or (journal / "measures" if journal.is_dir() else None)
+    return root / (project or (repository.main_clone(repo) or repo).name) if root else None
+
+
 def now():
     return dt.datetime.now().astimezone()
 

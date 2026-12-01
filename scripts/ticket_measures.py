@@ -329,16 +329,6 @@ def refresh_bugs(row: dict, github, linear) -> dict:
 
 # --- History ----------------------------------------------------------------------------------------------------
 
-def journal_dir() -> Path | None:
-    """The journal clone, None on a machine without one."""
-    folder = dev_journal.journal_folder()
-    return folder if folder.is_dir() else None
-
-
-def project_name(repo: Path) -> str:
-    return (repository.main_clone(repo) or repo).name
-
-
 def read_rows(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -485,7 +475,7 @@ def run_tests(script: str, repo: Path, folder: Path | None, clock=time.time) -> 
     code, cpu = run_with_cpu(["sh", "-c", script])
     if folder is not None:
         branch, sha = current(repo)
-        path = folder / f"tests-{machine_name()}.jsonl"
+        path = folder / f"tests-{dev_journal.machine()}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         stamp = datetime.fromtimestamp(clock(), timezone.utc).isoformat(timespec="seconds")
         with path.open("a", encoding="utf-8") as f:
@@ -527,8 +517,7 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    measures = args.measures or (journal_dir() / "measures" if journal_dir() else None)
-    folder = measures / (args.project or project_name(args.repo)) if measures else None
+    folder = dev_journal.measures_folder(args.repo, args.project, args.measures)
     if args.command == "run-tests":
         return run_tests(sys.stdin.read(), args.repo, folder)
     if folder is None:
