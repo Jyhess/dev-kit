@@ -2,7 +2,7 @@
 
 An hour-by-hour work journal, filled in by every machine (Mac and Windows). It serves two purposes: knowing where time goes (dev, cadrage, organisation, marketing…) per project, and keeping raw material for communication.
 
-- **Code**: the `dev-journal` plugin of dev-kit (`plugins/dev-journal/`): `scripts/dev_journal.py`, the `UserPromptSubmit` hook and the `/dev-journal:hourly` and `/dev-journal:note` skills.
+- **Code**: the `dev-journal` plugin of dev-kit (`plugins/dev-journal/`): `scripts/dev_journal.py`, `scripts/record_tests.py` (the pre-push hooks' CPU time, [ticket measures](ticket-measures.md)), the `UserPromptSubmit` hook and the `/dev-journal:hourly` and `/dev-journal:note` skills.
 - **Data**: a private Git repository of the user's own, cloned as `dev-journal` next to dev-kit in the dev folder (`~/dvp` on the Mac, `~/dev` on Windows). It holds `journal/`, `measures/` (the [ticket measures](ticket-measures.md)), `repos.json`, `voice.md`, the user's voice profile read by `writing:com` (kept private because it quotes their mails), and `private-words`, the words every project's pre-push refuses (`plugins/core/scripts/private_words.py`; one per line, `#` starts a comment), except in the project a word names: the folder of its main clone or its `origin` repository, without case; a push to a private GitHub repository is not checked.
 - **Local configuration**: `~/.dev-journal/config.json` (`machine`: `mac` or `windows`, the suffix of the journal files; `start`: no gap is claimed before this date; `journal_url`: the journal repository, used to clone it) and `state.json` (slots already asked, last pull, and a cache of each recent transcript's per-hour summary, keyed by path, size and mtime, and of the project names by folder).
 
