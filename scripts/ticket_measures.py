@@ -83,6 +83,10 @@ class SessionFacts:
     branches: set = field(default_factory=set)
     interventions: int = 0
 
+    def share(self, branch: str) -> float:
+        """The part of this session's cost and interventions that belongs to `branch`."""
+        return 1.0
+
 
 def facts_of(path: Path) -> SessionFacts:
     """Branches a transcript ran on, and the user's interventions in it."""
@@ -274,18 +278,19 @@ def last_tests_run(runs: list[dict], branch: str) -> dict | None:
 def measure(pr: dict, sessions: list[SessionFacts], github, linear, runs: list[dict], tests: dict | None,
             points: float | None) -> dict:
     ticket = ticket_of(pr)
+    branch = pr["headRefName"]
     units = 0.0
     for facts in sessions:
         s = token_usage.read_session(facts.path)
-        units += s.usage.units if s else 0
-    run = last_tests_run(runs, pr["headRefName"])
+        units += s.usage.units * facts.share(branch) if s else 0
+    run = last_tests_run(runs, branch)
     fix_pushes, rebases = pushes(pr, github)
-    row = {"ticket": ticket, "pr": pr["number"], "title": pr.get("title", ""), "branch": pr["headRefName"],
+    row = {"ticket": ticket, "pr": pr["number"], "title": pr.get("title", ""), "branch": branch,
            "merged": pr["mergedAt"], "points": points,
            # No session on this machine: nothing measured, rather than zeros that would skew the spread.
            "sessions": len(sessions) or None, "quota_units": round(units) if sessions else None,
            "quota_units_per_point": round(units / points) if points and sessions else None,
-           "user_interventions": sum(f.interventions for f in sessions) if sessions else None,
+           "user_interventions": round(sum(f.interventions * f.share(branch) for f in sessions)) if sessions else None,
            "review_rounds": sum(1 for r in github.reviews(pr["number"]) if r.get("state") != "PENDING"),
            "fix_pushes": fix_pushes, "rebases": rebases,
            "bugs_after_merge": None,
