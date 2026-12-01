@@ -37,7 +37,6 @@ import argparse
 import ctypes
 import json
 import os
-import platform
 import re
 import subprocess
 import sys
@@ -51,6 +50,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "plugins" / "tracking-linear" / "scripts"))
+sys.path.insert(0, str(ROOT / "plugins" / "dev-journal" / "scripts"))
+import dev_journal  # noqa: E402
 import git_paths  # noqa: E402
 import github_api  # noqa: E402
 import linear_api  # noqa: E402
@@ -330,12 +331,8 @@ def refresh_bugs(row: dict, github, linear) -> dict:
 # --- History ----------------------------------------------------------------------------------------------------
 
 def journal_dir() -> Path | None:
-    """The journal clone: `journal` of `~/.dev-journal/config.json`, else `dev-journal` beside the dev-kit clone."""
-    try:
-        configured = json.loads((Path.home() / ".dev-journal" / "config.json").read_text(encoding="utf-8")).get("journal")
-    except (OSError, ValueError):
-        configured = None
-    folder = Path(configured) if configured else (git_paths.main_clone(ROOT) or ROOT).parent / "dev-journal"
+    """The journal clone, None on a machine without one."""
+    folder = dev_journal.journal_folder()
     return folder if folder.is_dir() else None
 
 
@@ -476,11 +473,7 @@ def run_with_cpu(command: list[str]) -> tuple[int, float]:
 
 
 def machine_name() -> str:
-    try:
-        name = json.loads((Path.home() / ".dev-journal" / "config.json").read_text(encoding="utf-8")).get("machine")
-    except (OSError, ValueError):
-        name = None
-    return re.sub(r"[^\w.-]", "_", name or platform.node() or "machine")
+    return re.sub(r"[^\w.-]", "_", dev_journal.machine())
 
 
 def current(repo: Path) -> tuple[str, str]:
@@ -541,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run-tests":
         return run_tests(sys.stdin.read(), args.repo, folder)
     if folder is None:
-        sys.exit("no journal clone: set `journal` in ~/.dev-journal/config.json")
+        sys.exit("no journal clone: run `python3 scripts/install.py --journal-url <URL>` in dev-kit")
     history = folder / "tickets.jsonl"
     if args.command == "update":
         try:

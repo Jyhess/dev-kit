@@ -267,6 +267,35 @@ class DevJournalTest(unittest.TestCase):
         for written in (path, self.dev / "state.json"):
             self.assertNotIn(b"\r\n", written.read_bytes(), written.name)
 
+class ConfigurationTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = dev_journal.config_file(Path(tmp.name))
+
+    def test_machine_is_the_configured_one_else_the_platform_s(self):
+        self.assertEqual(dev_journal.machine(self.path), dev_journal.platform_machine())
+        dev_journal.configure(self.path, "mac", dt.date(2026, 10, 31))
+        self.assertEqual(dev_journal.machine(self.path), "mac")
+
+    def test_platform_machine(self):
+        self.assertEqual(dev_journal.platform_machine("darwin"), "mac")
+        self.assertEqual(dev_journal.platform_machine("win32"), "windows")
+
+    def test_configure_keeps_the_values_and_records_a_new_url(self):
+        self.assertTrue(dev_journal.configure(self.path, "mac", dt.date(2026, 10, 31)))
+        self.assertFalse(dev_journal.configure(self.path, "windows", dt.date(2026, 12, 1)))
+        self.assertTrue(dev_journal.configure(self.path, "windows", dt.date(2026, 12, 1), "git@example.com:me/j.git"))
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
+                         {"machine": "mac", "start": "2026-10-31", "journal_url": "git@example.com:me/j.git"})
+        self.assertEqual(dev_journal.journal_url(self.path), "git@example.com:me/j.git")
+
+    def test_journal_folder_is_beside_the_main_clone(self):
+        main = Path(subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                   capture_output=True, text=True, check=True).stdout.strip()).parent
+        self.assertEqual(dev_journal.journal_folder(), main.parent / "dev-journal")
+
+
 class UnconfiguredHookTest(unittest.TestCase):
     def test_hook_is_silent_on_a_machine_without_a_journal(self):
         with tempfile.TemporaryDirectory() as home:
