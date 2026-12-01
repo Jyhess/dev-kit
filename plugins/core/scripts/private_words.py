@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--remote", default="origin", help="pushed remote, a name or a URL (default: origin)")
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    lists = args.list or [path for path in (shared_list(), default_list(args.repo)) if path]
+    lists = args.list or [shared_list(), default_list(args.repo)]
     own = own_names(args.repo)
     words = list(dict.fromkeys(word for path in lists for word in read_words(path) if word not in own))
     if not words:

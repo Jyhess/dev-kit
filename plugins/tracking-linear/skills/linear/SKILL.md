@@ -89,7 +89,7 @@ It puts the tickets in this order at the first one's place; the team's other tic
 The journal counts one entry per hour, tagged with its project. Run:
 
 ```bash
-python3 "<dev-kit>/plugins/tracking-linear/scripts/journal_time.py" <journal folder> <project> --since <YYYY-MM-DD> [--until <YYYY-MM-DD>]
+python3 "<dev-kit>/plugins/tracking-linear/scripts/journal_time.py" <journal clone> <project> --since <YYYY-MM-DD> [--until <YYYY-MM-DD>]
 ```
 
-The journal folder is the dev-journal clone, next to dev-kit; the project is the journal entries' `--project` name. It prints the hours per category and lists the uncounted `❓` entries: the user says whether they count and confirms the total before it goes in the Review.
+The journal clone is `dev-journal`, next to dev-kit; the project is the journal entries' `--project` name. It prints the hours per category and lists the uncounted `❓` entries: the user says whether they count and confirms the total before it goes in the Review.

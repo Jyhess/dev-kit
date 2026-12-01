@@ -88,5 +88,10 @@ class JournalTimeTest(unittest.TestCase):
         unknown = [u for u in self.time()["unknown"] if u["day"] == "2026-11-04"]
         self.assertEqual(unknown, [{"day": "2026-11-04", "hour": "09:00", "machine": "mac", "text": ""}])
 
+    def test_a_folder_other_than_the_clone_is_an_error_not_zero_hours(self):
+        with self.assertRaises(ValueError):
+            journal_time.time_for(self.journal / "journal", "atelier", date(2026, 11, 1), date(2026, 11, 30))
+
+
 if __name__ == "__main__":
     unittest.main()
