@@ -7,6 +7,8 @@ collects the rows and prints the reports.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 MEASURES = ("quota_units", "quota_units_per_point", "user_interventions", "sessions", "review_rounds",
             "fix_pushes", "rebases", "bugs_after_merge", "tests_cpu_s", "tests")
 INDICATORS = {"tests_cpu_s", "tests", "rebases"}  # never an alarm alone
@@ -15,6 +17,7 @@ SPREAD_WINDOW = 20      # previous tickets the usual spread is computed on
 SPREAD_MADS = 3         # a value farther than this many MADs from the median is outside the usual spread
 MIN_HISTORY = 5         # below this many previous values, no flag
 SPREAD_FLOOR = 0.1      # the MAD counts as at least this share of the median: a constant history flags no small change
+DRIFT_MADS = 1          # provisional: a period median farther than this many MADs from the one before drifts
 
 
 def median(values: list[float]) -> float:
@@ -47,4 +50,32 @@ def flags(rows: list[dict], index: int) -> dict[str, dict]:
         low, high = m - SPREAD_MADS * mad, m + SPREAD_MADS * mad
         if not low <= value <= high:
             out[name] = {"value": value, "median": m, "low": low, "high": high, "indicator": name in INDICATORS}
+    return out
+
+
+def merged_at(row: dict) -> datetime:
+    return datetime.fromisoformat(row["merged"].replace("Z", "+00:00"))
+
+
+def period(rows: list[dict], since: datetime | None) -> dict[str, dict]:
+    """Per measure, over the rows merged after `since` (all rows without it): their count, median and MAD, the
+    tickets outside their usual spread, and the drift of their median against the SPREAD_WINDOW rows merged before
+    (None without `since` or below MIN_HISTORY of them). A measure without value in the period is left out."""
+    rows = sorted(rows, key=merged_at)
+    start = next((i for i, r in enumerate(rows) if since is None or merged_at(r) > since), len(rows))
+    out = {}
+    for name in MEASURES:
+        values = [r[name] for r in rows[start:] if r.get(name) is not None]
+        if not values:
+            continue
+        m = median(values)
+        before = spread([r[name] for r in rows[:start] if r.get(name) is not None][-SPREAD_WINDOW:])
+        drift = None
+        if since is not None and before is not None:
+            drift = {"before_median": before[0], "before_mad": before[1],
+                     "drifted": abs(m - before[0]) > DRIFT_MADS * before[1]}
+        out[name] = {"tickets": len(values), "median": m,
+                     "mad": max(median([abs(v - m) for v in values]), SPREAD_FLOOR * abs(m)),
+                     "outside": [rows[i]["ticket"] for i in range(start, len(rows)) if name in flags(rows, i)],
+                     "drift": drift, "indicator": name in INDICATORS}
     return out

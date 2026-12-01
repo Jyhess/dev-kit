@@ -23,3 +23,6 @@ and an optional section that does not apply is deleted, heading included. -->
 
 ## Architecture changes
 <!-- Optional, label "to review": new modules, changed dependencies or boundaries, structural moves. -->
+
+## Candidate criteria
+<!-- Optional, no label: the architecture reviewer's candidate criteria, as it worded them, for the periodic review. -->

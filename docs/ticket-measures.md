@@ -1,10 +1,11 @@
 # Ticket measures
 
-What each merged ticket cost and how it went, measured from its own sessions and pull request, so that the weekly review can judge the architecture and the AI's efficiency without the user watching each ticket.
+What each merged ticket cost and how it went, measured from its own sessions and pull request, so that the periodic review (`core:periodic-review`) can judge the architecture and the AI's efficiency without the user watching each ticket.
 
 ```
 python3 scripts/ticket_measures.py update [--points 33=3 ...]   # add the merged PRs missing from the history
 python3 scripts/ticket_measures.py report [--last 10] [--json]  # measures, usual spread, values outside it
+python3 scripts/ticket_measures.py period [--since <ISO date-time>] [--json]  # spread and drift over a period
 ```
 
 Run from the project's clone (or one of its worktrees), on the machine that ran the ticket's sessions.
@@ -44,5 +45,7 @@ No measure is a target. The AI never optimises a measure that stays within its u
 - usual spread: median ± SPREAD_MADS median absolute deviations of the SPREAD_WINDOW tickets merged before, the deviation counting as at least SPREAD_FLOOR of the median, so that a history of constant values flags no small change;
 - below MIN_HISTORY previous values, nothing is flagged;
 - a flagged test measure is marked as an indicator.
+
+`period` summarises the tickets merged after `--since` (the whole history without it): per measure, its median, the tickets outside their usual spread, and a drift when the period's median is farther than DRIFT_MADS MADs from that of the SPREAD_WINDOW tickets merged before (below MIN_HISTORY of them, or without `--since`, no drift). A slow drift stays inside each ticket's spread; only a period shows it. The statistics are in `scripts/measure_spread.py`.
 
 What to do with a value outside its spread (re-measure, diagnose, one attempt, then alert) is a shared rule.

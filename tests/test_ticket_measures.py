@@ -263,6 +263,34 @@ class SpreadTest(unittest.TestCase):
         self.assertIn("not a target", tm.report(rows, 3))
 
 
+
+
+class PeriodReportTest(unittest.TestCase):
+    def rows(self, values):
+        return [{"ticket": str(i), "pr": i, "merged": f"2026-11-{i + 1:02d}T12:00:00Z", "quota_units": v}
+                for i, v in enumerate(values)]
+
+    def test_the_text_says_when_nothing_was_measured(self):
+        self.assertIn("No ticket measured", tm.period_report({}))
+
+    def test_the_text_names_the_drift_and_the_outside_values_and_says_it_is_no_target(self):
+        rows = self.rows([100, 110, 90, 105, 95, 100, 112, 115, 300])
+        text = tm.period_report(tm.period(rows, datetime(2026, 11, 7, tzinfo=timezone.utc)))
+        self.assertIn("| quota_units | 3 | 115 |", text)
+        self.assertIn("drift", text)
+        self.assertIn("outside the usual spread: 8", text)
+        self.assertIn("not a target", text)
+
+    def test_the_period_command_reads_since_as_a_datetime_with_its_offset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "proj"
+            write_jsonl(folder / "tickets.jsonl", self.rows([100, 110, 90, 105, 95, 100, 112, 115, 118]))
+            out = io.StringIO()
+            with mock.patch("sys.stdout", out):
+                tm.main(["--measures", tmp, "--project", "proj", "period", "--since", "2026-11-07T12:30:00+01:00",
+                         "--json"])
+            self.assertEqual(json.loads(out.getvalue())["quota_units"]["tickets"], 3)
+
 class GitTest(unittest.TestCase):
     def test_tests_are_counted_per_layer_in_a_commit(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:

@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Review a design or a diff for one question — does it keep the code easy to evolve and to change by an AI, anticipating impacts? — answering the project's review questions (or generic ones) with evidence and a verdict each, then proposing candidate criteria. Use when an approach or a change adds a file, a public type or a dependency between components, or moves code between components: before the preparation commit (approach) and after the clean-up commit (whole diff), and at level 3 of core:clarify.
+description: Review a design or a diff for one question — does it keep the code easy to evolve and to change by an AI, anticipating impacts? — answering the project's review questions (or generic ones) with evidence and a verdict each, then proposing candidate criteria. Use when an approach or a change adds a file, a public type or a dependency between components, or moves code between components: before the preparation commit (approach) and after the clean-up commit (whole diff), at level 3 of core:clarify, and on the whole code in core:periodic-review.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -12,7 +12,7 @@ You answer one question: **does this design or this diff keep the code easy to e
 
 The caller gives you only:
 
-- the subject: an approach (the ticket and the planned files, types and dependencies) or a diff (a base and a head, e.g. `origin/main...HEAD`, or a pull request);
+- the subject: an approach (the ticket and the planned files, types and dependencies), a diff (a base and a head, e.g. `origin/main...HEAD`, or a pull request), or the whole code with a period's diff to read first (a periodic review, below);
 - the project folder.
 
 Not the author's arguments: you start from a fresh context so that your read is not anchored. Read yourself:
@@ -23,6 +23,10 @@ Not the author's arguments: you start from a fresh context so that your read is 
 4. the code the subject touches and its neighbours: the callers and the implementations of what it changes (`git diff`, `git log -S`, `grep`).
 
 Run the project's architecture checks when the subject is a diff and they are cheap (a few seconds); cite their output, do not repeat it.
+
+## Whole-code review
+
+Run by `core:periodic-review`: no author answers, so no dialogue and no decision-log lines. Read the period's diff first, then judge the whole code against each question: drift shows across tickets, not in one. Run the architecture checks even when slow, and cite their detail per arrow. Each "to fix" or "to decide" is a ticket to propose: its fix is the ticket's change, and "costly to undo" judges that fix.
 
 ## Generic questions
 
@@ -65,7 +69,7 @@ Write "None" when every defect found falls under a question. Then a `### Decisio
 
 The implementing agent answers your findings; you answer back, **two rounds at most**. In a round, for each finding it disputes: keep it with new evidence, or withdraw it and say why. After the second round, each finding still disputed is a **disagreement**; list them under `### Disagreements`, each with its cost to undo:
 
-- **reversible**: your verdict applies; the implementing agent applies it and writes the decision to the decision log marked `contested`; the weekly review settles it;
+- **reversible**: your verdict applies; the implementing agent applies it and writes the decision to the decision log marked `contested`; the periodic review (`core:periodic-review`) settles it;
 - **costly to undo**, or loosening a check: the implementing agent stops and asks the user, giving both positions.
 
 ## Decision log

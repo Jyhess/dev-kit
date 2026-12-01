@@ -3,6 +3,7 @@
 
     python3 scripts/ticket_measures.py update [--points 33=3 ...] [--limit 50]   # add the merged PRs missing
     python3 scripts/ticket_measures.py report [--last 10] [--json]               # measures and flags
+    python3 scripts/ticket_measures.py period [--since <ISO date-time>] [--json] # spread and drift over a period
     python3 scripts/ticket_measures.py run-tests < command                       # pre-push: tests CPU time
 
 `update` adds one row per merged pull request of the current repository missing
@@ -21,7 +22,10 @@ The history lives in the journal clone, `<journal>/measures/<project>/`
 pre-push run), committed by the journal's hourly sync. No measure is a target:
 `report` gives each measure's usual spread (median and MAD of the SPREAD_WINDOW
 previous tickets) and flags a value farther than SPREAD_MADS MADs from the
-median; it sets no goal. `run-tests` reads a shell command on stdin, runs it with
+median; it sets no goal. `period` summarises each measure over the tickets merged
+after `--since` (the whole history without it): the tickets outside their usual
+spread, and the drift of the period's median, farther than DRIFT_MADS MADs from
+that of the SPREAD_WINDOW tickets merged before. `run-tests` reads a shell command on stdin, runs it with
 `sh`, records the CPU time of its whole process tree for the current branch (no
 record without a journal clone, as in CI) and exits with its exit code.
 """
@@ -51,7 +55,7 @@ import linear_api  # noqa: E402
 import token_usage  # noqa: E402
 from ticket_refs import TRACKER_KEY  # noqa: E402
 from measure_spread import (INDICATORS, MEASURES, MIN_HISTORY, SPREAD_FLOOR, SPREAD_MADS,  # noqa: E402,F401
-                           SPREAD_WINDOW, flags, median, spread)
+                           SPREAD_WINDOW, flags, median, period, spread)
 
 # Values confirmed with the user.
 BUG_REFRESH_DAYS = 30   # rows merged since then get their bugs counted again
@@ -401,6 +405,27 @@ def report(rows: list[dict], last: int) -> str:
     return "\n".join(lines)
 
 
+def period_report(summary: dict[str, dict]) -> str:
+    """The text of a `period` summary: one row per measure, then its drifts and the tickets outside their spread."""
+    if not summary:
+        return "No ticket measured in the period."
+    lines = ["| measure | tickets | median | MAD | median before | drift |", "|---" * 6 + "|"]
+    notes = []
+    for name, s in summary.items():
+        drift = s["drift"]
+        before = f"{drift['before_median']:g} ± {drift['before_mad']:g}" if drift else ""
+        moved = "" if drift is None else ("**yes** ⚠" if drift["drifted"] else "no")
+        lines.append(f"| {name} | {s['tickets']} | {s['median']:g} | {s['mad']:g} | {before} | {moved} |")
+        kind = "indicator" if s["indicator"] else "measure"
+        if drift and drift["drifted"]:
+            notes.append(f"- {name}: drift, median {s['median']:g} against {before} before, {kind}.")
+        if s["outside"]:
+            notes.append(f"- {name}: outside the usual spread: {', '.join(s['outside'])}, {kind}.")
+    if notes:
+        lines += ["", "To understand, not a target:"] + notes
+    return "\n".join(lines)
+
+
 # --- Tests CPU time ---------------------------------------------------------------------------------------------
 
 class _Accounting(ctypes.Structure):
@@ -490,6 +515,9 @@ def main(argv: list[str] | None = None) -> int:
     rep = sub.add_parser("report", help="measures of the last tickets and those outside their usual spread")
     rep.add_argument("--last", type=int, default=REPORT_LAST)
     rep.add_argument("--json", action="store_true")
+    per = sub.add_parser("period", help="spread and drift of each measure over the tickets merged since a date")
+    per.add_argument("--since", type=datetime.fromisoformat, help="ISO date-time with offset; none: the whole history")
+    per.add_argument("--json", action="store_true")
     sub.add_parser("run-tests", help="run the shell command read on stdin and record its CPU time")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
@@ -510,6 +538,10 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit(str(exc))
         print(f"{len(added)} ticket(s) added to {history}; the journal's hourly sync pushes it.")
         print(report(read_rows(history), max(len(added), 1)))
+        return 0
+    if args.command == "period":
+        summary = period(read_rows(history), args.since)
+        print(json.dumps(summary, indent=1, ensure_ascii=False) if args.json else period_report(summary))
         return 0
     rows = sorted(read_rows(history), key=lambda r: r["merged"])
     if args.json:
