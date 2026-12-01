@@ -52,7 +52,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "plugins" / "tracking-linear" / "scripts"))
 sys.path.insert(0, str(ROOT / "plugins" / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
-import git_paths  # noqa: E402
+import repository  # noqa: E402
 import github_api  # noqa: E402
 import linear_api  # noqa: E402
 import token_usage  # noqa: E402
@@ -337,7 +337,7 @@ def journal_dir() -> Path | None:
 
 
 def project_name(repo: Path) -> str:
-    return (git_paths.main_clone(repo) or repo).name
+    return (repository.main_clone(repo) or repo).name
 
 
 def read_rows(path: Path) -> list[dict]:

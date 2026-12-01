@@ -33,7 +33,7 @@ from pathlib import Path
 
 DEV_KIT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(DEV_KIT / "plugins" / "core" / "scripts"))
-import git_paths  # noqa: E402
+import repository  # noqa: E402
 
 STATE_DIR = Path.home() / ".dev-journal"
 STATE = STATE_DIR / "state.json"
@@ -98,7 +98,7 @@ CONFIG = config_file()
 def journal_folder() -> Path:
     """The journal clone: `dev-journal` beside the main dev-kit clone, also seen from one of its worktrees."""
     # A `.git` folder marks the main clone, where the per-prompt hook runs: no git process there.
-    main = DEV_KIT if (DEV_KIT / ".git").is_dir() else git_paths.main_clone(DEV_KIT) or DEV_KIT
+    main = DEV_KIT if (DEV_KIT / ".git").is_dir() else repository.main_clone(DEV_KIT) or DEV_KIT
     return main.parent / "dev-journal"
 
 

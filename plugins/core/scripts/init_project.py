@@ -91,7 +91,7 @@ MARKETPLACE_FILE = PLUGIN.parents[1] / ".claude-plugin" / "marketplace.json"
 MARKETPLACE = "jyhess"
 sys.path.insert(0, str(PLUGIN.parent / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
-import git_paths  # noqa: E402
+import repository  # noqa: E402
 import templates_history  # noqa: E402
 
 DEFAULT_LANGUAGES = {"chat": "fr", "docs": "en", "code": "en", "wiki": "fr"}
@@ -1374,14 +1374,14 @@ def copy_templates(target: Path, files: dict[str, str],
     return changes, notes
 
 
-def plan_auto_merge(answers: dict, repository: dict | None) -> list[str]:
+def plan_auto_merge(answers: dict, github_repo: dict | None) -> list[str]:
     """Check that the repository allows rebase merging, which auto-merge needs (its files: github_files)."""
     if not answers.get("auto_merge"):
         return []
-    if repository is None:
+    if github_repo is None:
         return ["auto-merge needs rebase merging allowed in the GitHub repository settings: "
                 "check it once the repository exists"]
-    if repository.get("rebaseMergeAllowed") is not True:
+    if github_repo.get("rebaseMergeAllowed") is not True:
         return ["auto-merge needs rebase merging: allow it in the GitHub repository settings (General > Pull Requests)"]
     return []
 
@@ -1450,12 +1450,12 @@ def plan_ready_label(target: Path, answers: dict, gh: Callable[..., str | None],
 
 
 def plan_branch_deletion(target: Path, gh: Callable[..., str | None],
-                         repository: dict | None) -> tuple[list[Change], list[str]]:
+                         github_repo: dict | None) -> tuple[list[Change], list[str]]:
     """Turn on GitHub's deletion of head branches once their pull request is merged."""
-    if repository is None:
+    if github_repo is None:
         return [], ["automatic deletion of merged branches not turned on (no GitHub repository, or gh unavailable): "
                     "run the script again once the repository exists"]
-    if repository.get("deleteBranchOnMerge") is True:
+    if github_repo.get("deleteBranchOnMerge") is True:
         return [], []
 
     def enable() -> None:
@@ -1486,7 +1486,7 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
     target = target.resolve()
     # From a worktree, what lives outside the repository's tracked files goes to the main clone: the
     # unversioned local settings, the journal entry, a wiki beside the clone.
-    main = git_paths.main_clone(target) or target
+    main = repository.main_clone(target) or target
     architecture, architecture_notes = resolve_architecture(target, answers)
     answers = {**answers, "architecture": architecture}
     architecture_changes, more_notes = plan_architecture(target, answers)
@@ -1498,10 +1498,10 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
     journal_changes, journal_notes = plan_journal(main, journal or dev_journal.journal_folder())
     glossary_changes, glossary_notes = plan_glossary(target, answers, main)
     on_github = has_github_remote(target)
-    repository = github_repository(target, gh) if on_github else None
+    github_repo = github_repository(target, gh) if on_github else None
     label_changes, label_notes = plan_ready_label(target, answers, gh, on_github)
-    merge_notes = plan_auto_merge(answers, repository)
-    branch_changes, branch_notes = plan_branch_deletion(target, gh, repository)
+    merge_notes = plan_auto_merge(answers, github_repo)
+    branch_changes, branch_notes = plan_branch_deletion(target, gh, github_repo)
     agents_changes, agents_notes = plan_agents_md(target, answers)
     document_changes, document_notes = plan_architecture_documents(target, answers)
     principles_changes, copy_notes = plan_principles(target, answers)

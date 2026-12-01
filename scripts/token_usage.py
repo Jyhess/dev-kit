@@ -35,7 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
-import git_paths  # noqa: E402
+import repository  # noqa: E402
 WEIGHTS = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2.0}
 # A cache write at least this large after the first call, bigger than the cache read, re-sends the context.
 REBUILD_MIN_TOKENS = 20_000
@@ -421,7 +421,7 @@ def as_json(sessions: list[Session]) -> str:
 
 def history_dir() -> Path:
     """`history/token-usage` of the main clone, also when run from a worktree."""
-    return (git_paths.main_clone(ROOT) or ROOT) / "history" / "token-usage"
+    return (repository.main_clone(ROOT) or ROOT) / "history" / "token-usage"
 
 
 def save(text: str, folder: Path, today: date, since: str | None) -> Path:

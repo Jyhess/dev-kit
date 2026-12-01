@@ -11,7 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
-import git_paths  # noqa: E402
+import repository  # noqa: E402
 import private_words  # noqa: E402
 
 ZERO = "0" * 40
@@ -165,7 +165,7 @@ class PrivateWordsTest(unittest.TestCase):
 
     def test_shared_list_is_in_the_journal_clone_next_to_the_dev_kit_main_clone(self):
         self.assertEqual(self.real_shared_list(),
-                         git_paths.main_clone(ROOT).parent / "dev-journal" / "private-words")
+                         repository.main_clone(ROOT).parent / "dev-journal" / "private-words")
 
     def test_shared_list_applies_to_every_project_with_its_own_list(self):
         self.shared.parent.mkdir()

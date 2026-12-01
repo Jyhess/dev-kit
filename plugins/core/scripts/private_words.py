@@ -42,7 +42,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import git_paths  # noqa: E402
+import repository  # noqa: E402
 
 LIST_NAME = ".private-words"
 SHARED_LIST = Path("dev-journal") / "private-words"
@@ -65,18 +65,18 @@ def git(repo: Path, *args: str, check: bool = True) -> str | None:
 
 def default_list(repo: Path) -> Path:
     """`.private-words` of the main clone, also when `repo` is a worktree."""
-    return (git_paths.main_clone(repo) or repo) / LIST_NAME
+    return (repository.main_clone(repo) or repo) / LIST_NAME
 
 
 def shared_list() -> Path | None:
     """`private-words` of the journal clone next to dev-kit's main clone; None outside a clone."""
-    dev_kit = git_paths.main_clone(Path(__file__).resolve().parent)
+    dev_kit = repository.main_clone(Path(__file__).resolve().parent)
     return dev_kit.parent / SHARED_LIST if dev_kit else None
 
 
 def own_names(repo: Path) -> set[str]:
     """Names of the project: its main clone's folder and its `origin` repository, without case."""
-    names = {(git_paths.main_clone(repo) or repo).resolve().name}
+    names = {(repository.main_clone(repo) or repo).resolve().name}
     url = git(repo, "remote", "get-url", "origin", check=False)
     if url and url.strip():
         names.add(re.sub(r"\.git$", "", re.split(r"[/:\\]", url.strip().rstrip("/"))[-1]))
