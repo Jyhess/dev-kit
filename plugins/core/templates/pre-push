@@ -2,12 +2,17 @@
 # Refuse the push if the verification fails. Never bypass it with --no-verify. Also run by CI, without stdin.
 set -e
 cd "$$(git rev-parse --show-toplevel)"
-# Private words (dev-journal/private-words, shared, and the git-ignored .private-words of the main clone) in the
-# pushed commits, checked by dev-kit; nothing to check without them, as in CI. Git passes the remote ($$1) and
-# the pushed refs on stdin; by hand, no refs.
+# Git passes the remote ($$1) and the pushed refs on stdin, read once for the checks below; by hand, no refs.
+REFS="$$(if [ -n "$$1" ]; then cat; fi)"
 DEV_KIT="$$(python3 -c 'import json, pathlib; print(json.loads((pathlib.Path.home() / ".claude/plugins/known_marketplaces.json").read_text(encoding="utf-8"))["jyhess"]["installLocation"])' 2>/dev/null || true)"
+# Private words (dev-journal/private-words, shared, and the git-ignored .private-words of the main clone) in the
+# pushed commits, checked by dev-kit; nothing to check without them, as in CI.
 if [ -f "$$DEV_KIT/plugins/core/scripts/private_words.py" ]; then
-  python3 "$$DEV_KIT/plugins/core/scripts/private_words.py" $${1:+--stdin-refs --remote $$1}
+  printf '%s\n' "$$REFS" | python3 "$$DEV_KIT/plugins/core/scripts/private_words.py" $${1:+--stdin-refs --remote $$1}
+fi
+# Decision-log lines the branch removed and a rebase brought back (merge=union), checked by dev-kit.
+if [ -f "$$DEV_KIT/plugins/core/scripts/decision_log_check.py" ]; then
+  printf '%s\n' "$$REFS" | python3 "$$DEV_KIT/plugins/core/scripts/decision_log_check.py" $${1:+--stdin-refs}
 fi
 # dev-kit records the verification's CPU time for the branch in the journal clone.
 if [ -f "$$DEV_KIT/plugins/dev-journal/scripts/record_tests.py" ]; then

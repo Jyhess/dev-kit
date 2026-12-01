@@ -80,7 +80,7 @@ python3 -m unittest discover -s tests
 
 `python3 scripts/token_usage.py [--since YYYY-MM-DD] [--save]` sums the token usage of the local Claude Code transcripts per session, project, model and kind of session, and shows what each session loads at start; `--save` keeps the report in the git-ignored `history/token-usage/<date>.md` of the main clone. Findings and leads: [docs/token-usage.md](docs/token-usage.md). Per merged ticket: [docs/ticket-measures.md](docs/ticket-measures.md).
 
-The pre-push hook (`.githooks/pre-push`) runs `claude plugin validate .`, `plugins/core/scripts/private_words.py` (refuses pushed commits whose message, paths or added lines hold a word of `private-words` in the private `dev-journal` clone (shared) or the project's git-ignored `.private-words`, except words naming the project; nothing checked without it or for private repos), `plugins/core/scripts/ticket_refs.py` (ticket references; examples in `.ticket-refs-ignore`) and the tests; the pre-commit hook only prints non-blocking warnings. The manifests have no `version` field (plugins loaded in place from a local clone), so `validate` warns about it.
+The pre-push hook (`.githooks/pre-push`) runs `claude plugin validate .`, `plugins/core/scripts/private_words.py` (private words in pushed commits: `docs/dev-journal.md`), `plugins/core/scripts/decision_log_check.py` (refuses decision-log lines the branch removed and a rebase brought back through `union`), `plugins/core/scripts/ticket_refs.py` (ticket references; examples in `.ticket-refs-ignore`) and the tests; the pre-commit hook only prints non-blocking warnings. The manifests have no `version` field (plugins loaded in place from a local clone), so `validate` warns about it.
 
 ## Licence
 

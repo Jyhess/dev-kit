@@ -3,10 +3,13 @@
 set -e
 cd "$(git rev-parse --show-toplevel)"
 
+# Git passes the remote ($1) and the pushed refs on stdin, read once for the checks below; by hand, no refs.
+REFS="$(if [ -n "$1" ]; then cat; fi)"
 # Private words (dev-journal/private-words, shared, and the git-ignored .private-words of the main clone) in the
-# pushed commits; nothing to check without them, as in CI. Git passes the remote ($1) and the pushed refs on
-# stdin, read first; by hand, no refs.
-python3 plugins/core/scripts/private_words.py ${1:+--stdin-refs --remote $1}
+# pushed commits; nothing to check without them, as in CI.
+printf '%s\n' "$REFS" | python3 plugins/core/scripts/private_words.py ${1:+--stdin-refs --remote $1}
+# Decision-log lines the branch removed and a rebase brought back (merge=union).
+printf '%s\n' "$REFS" | python3 plugins/core/scripts/decision_log_check.py ${1:+--stdin-refs}
 # Ticket references in the tracked files, examples excepted (.ticket-refs-ignore).
 python3 plugins/core/scripts/ticket_refs.py
 
