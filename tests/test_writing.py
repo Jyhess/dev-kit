@@ -10,7 +10,7 @@ SKILL_DIR = ROOT / "plugins" / "writing" / "skills" / "com"
 sys.path.insert(0, str(ROOT / "plugins" / "dev-journal" / "scripts"))
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 import dev_journal  # noqa: E402
-import git_paths  # noqa: E402
+import repository  # noqa: E402
 
 
 class VoiceProfileTest(unittest.TestCase):
@@ -19,7 +19,7 @@ class VoiceProfileTest(unittest.TestCase):
         path = re.search(r"`<dev folder>/(dev-journal/voice\.md)`, `<dev folder>` being the parent of `<dev-kit>`", text)
         self.assertIsNotNone(path, "SKILL.md must give the profile's path from the dev-kit clone")
         expected = (dev_journal.journal_folder() / "voice.md").resolve()
-        dev_kit = git_paths.main_clone(ROOT) or ROOT
+        dev_kit = repository.main_clone(ROOT) or ROOT
         self.assertEqual((dev_kit.parent / path.group(1)).resolve(), expected)
 
     def test_only_the_example_profile_is_in_dev_kit(self):

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import git_paths  # noqa: E402
+import repository  # noqa: E402
 
 TITLES = {"vocabulary", "vocabulaire"}
 # Claude Code caps each hook output string at 10,000 characters (beyond it, only a
@@ -84,7 +84,7 @@ def declared_path(project: Path) -> str | None:
 
 def find_glossary(project: Path, path: str) -> Path | None:
     """The glossary, relative to the project, else to the main checkout (a sibling wiki seen from a worktree)."""
-    for base in (project, git_paths.main_clone(project)):
+    for base in (project, repository.main_clone(project)):
         if base is not None and (base / Path(path).expanduser()).is_file():
             return base / Path(path).expanduser()
     return None

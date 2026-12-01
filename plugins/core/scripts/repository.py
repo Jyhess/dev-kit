@@ -1,6 +1,6 @@
-"""The main clone of a git repository, also seen from one of its worktrees.
+"""Helpers of a git repository: its main clone, also seen from one of its worktrees.
 
-Shared by the hooks and scripts that keep files in the main clone (the ignored
+The main clone is shared by the hooks and scripts that keep files in it (the ignored
 `.private-words`, `history/`, a wiki beside it). Git prints paths in UTF-8,
 whatever the console encoding (cp1252 on Windows).
 """
