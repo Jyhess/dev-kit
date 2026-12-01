@@ -85,6 +85,12 @@ class OptionalTest(unittest.TestCase):
                 self.assertEqual(errors(body), [])
                 self.assertEqual(labels(body), {label: [f"description: section {section}"]})
 
+    def test_candidate_criteria_section_sets_no_label_but_must_not_be_empty(self):
+        body = GOOD + "\n## Candidate criteria\n- Does a new script state its role? — automatable: yes, by a test\n"
+        self.assertEqual((errors(body), labels(body)), ([], {}))
+        self.assertEqual(errors(GOOD + "## Candidate criteria\n"),
+                         ["section `## Candidate criteria` is empty: fill it, or delete it with its heading"])
+
     def test_present_optional_section_must_not_be_empty_nor_na(self):
         self.assertEqual(errors(GOOD + "## Assumptions\n<!-- what was assumed -->\n"),
                          ["section `## Assumptions` is empty: fill it, or delete it with its heading"])
@@ -168,10 +174,10 @@ class TemplateTest(unittest.TestCase):
             "no ticket reference (`Fixes #12`, `Fixes ABC-12`, `Refs #12`) nor `No ticket: <reason>`",
             "section `## What was done` is empty", "section `## Test results` is empty",
             *(f"section `## {name}` is empty: fill it, or delete it with its heading"
-              for name in pr_description.OPTIONAL)})
+              for name in (*pr_description.OPTIONAL, *pr_description.UNLABELLED))})
 
     def test_template_has_every_section(self):
-        for name in (*pr_description.REQUIRED, *pr_description.OPTIONAL):
+        for name in (*pr_description.REQUIRED, *pr_description.OPTIONAL, *pr_description.UNLABELLED):
             self.assertIn(f"\n## {name}\n", self.TEMPLATE)
 
 

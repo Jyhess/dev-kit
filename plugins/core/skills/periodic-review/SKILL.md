@@ -1,0 +1,64 @@
+---
+name: periodic-review
+description: Review a project over the period since its last review — a global architecture review of the whole code, the decision log's new and contested lines, the drift of the per-ticket measures, the architecture reviewer's candidate criteria — report it in one issue of the project's tracker, ask the user's decisions in one form, create the tickets they agree to, then tag the review. Use when the user asks for the periodic or weekly review ("revue périodique", "revue de la semaine", `/core:periodic-review`).
+---
+
+# Periodic review
+
+The user does not follow tickets one by one: this review shows them, once per period, how the architecture, the decisions and the measures drifted, and asks only what they must decide. The user launches it by hand, in the reviewed project; scheduling it is theirs. Rules behind it: dev-kit's `docs/autonomy.md`.
+
+`<dev-kit>` is the dev-kit clone, the `root` of `~/.dev-kit/config.json` (in Claude Code, the plugin's base directory `<dev-kit>/plugins/core` works too).
+
+## 1. Gather the facts
+
+1. Read the project's `AGENTS.md`: its tracker and tracking skill ("Documentation and tracking"), its default branch, its decision log (`docs/architecture/decisions.md` by default), its architecture checks.
+2. Update the default branch (`git fetch`, then `git pull --rebase --autostash` on it) and run:
+
+   ```sh
+   python3 "<dev-kit>/plugins/core/scripts/periodic_review.py" collect --decisions <decision log>
+   ```
+
+   It gives the period (`since`: the commit of the latest `review/<date>` tag, null for the first review: the whole history), the tag to create (`tag`), the decision lines added in the period (contested first) and the candidate criteria of the pull requests merged in it. `tag_exists`: a review already ran today; say so and stop.
+3. Find the previous report, the latest issue titled `Periodic review <date>` in the tracker. Still open: its decisions were not all answered; resume it at step 4 instead of starting a new review. Closed: pipe its decision comment to `periodic_review.py deferred`; those decisions are asked again.
+
+## 2. Review
+
+Run the four parts; each one gives findings and the decisions it needs.
+
+- **Architecture**: call the core agent `architecture-reviewer` (outside Claude Code, a fresh sub-agent given `<dev-kit>/plugins/core/agents/architecture-reviewer.md`) on the whole code, giving it the period's diff to read first (`git diff <previous tag>..HEAD`; the first review has none). Give it the subject only. Each "to fix" or "to decide" finding is a proposed improvement ticket.
+- **Decision log**: list the added lines, contested first. For each, say whether you would undo it, with the evidence; one you would undo, and every contested one, is a decision: keep, undo (a ticket), or defer.
+- **Measures**: `python3 "<dev-kit>/scripts/ticket_measures.py" --repo . period --since <since>` (`--since` left out at the first review; meaning of the columns: dev-kit's `docs/ticket-measures.md`). Each drift, and each measure outside its spread that is not an indicator, is a finding: diagnose it from the period's tickets; when it calls for action, a proposed ticket. No journal clone, no history, or no `scripts/` folder (core plugin alone): the part says it is skipped, and the review goes on.
+- **Candidate criteria**: each one is a decision: a check ticket (an automatable check, or a review question added to the project's architecture document), or dropped with its reason (already covered, not worth it).
+
+## 3. Report
+
+Create, with the project's tracking skill, an issue titled `Periodic review <YYYY-MM-DD>`, without label:
+
+- **Summary** first, at most 25 lines (REPORT_LINES, provisional): what the user must decide first (costly to undo, contested decisions, drifts), then one line per part with its count of findings. It fits one screen.
+- **Details** after: one section per part, each finding with its evidence and the proposed ticket or decision. A part without finding says so in one line.
+
+## 4. Decisions
+
+Ask every decision in one form of the core skill `ask` (rounds beyond 10 questions), most blocking first, each with the options of its kind plus "Reporter" (defer), the recommended one first. Give the report issue's link above the form, and wait.
+
+Then:
+
+1. Create the tickets the user agreed to, with the tracking skill; nothing without agreement.
+2. Write back what was settled, in a branch and a draft pull request of the project: a kept contested decision loses its ` — contested: …` part; an undone one is left to its ticket, which writes the new line.
+3. Comment the report issue with the decisions, one line each, the format `periodic_review.py deferred` reads:
+
+   ```markdown
+   - <keep | undo <ticket link> | ticket <ticket link> | drop: <reason> | defer> | <architecture | decision | measure | candidate> | <subject>
+   ```
+
+4. Once every decision has an answer (defer included), tag the default branch's head and push the tag, then close the issue:
+
+   ```sh
+   git tag <tag> origin/<default branch> && git push origin <tag>
+   ```
+
+   A decision left unanswered: no tag, and the issue stays open.
+
+## End
+
+Give the report issue's link, the tickets created, the write-back pull request, and the deferred decisions.

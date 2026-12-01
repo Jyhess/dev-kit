@@ -17,7 +17,8 @@ A description passes when, once its <!-- comments --> are removed:
 - it has the sections `## What was done` and `## Test results`, not empty; only Test
   results may say `N/A: <reason>` (at least two words);
 - every optional section present (`## Manual checks`, `## Values to validate`,
-  `## Assumptions`, `## Known limitations`, `## Architecture changes`) has content:
+  `## Assumptions`, `## Known limitations`, `## Architecture changes`,
+  `## Candidate criteria`, which sets no label) has content:
   an optional section that does not apply is deleted, heading included;
 - no placeholder is left outside code: a line made only of TODO, TBD, ... or …, or
   <n>, <ID>, <…>, <reason>;
@@ -56,6 +57,7 @@ REQUIRED = ("What was done", "Test results")
 ARCHITECTURE = "Architecture changes"
 OPTIONAL = {"Manual checks": TO_TEST, "Values to validate": TO_ACKNOWLEDGE, "Assumptions": TO_ACKNOWLEDGE,
             "Known limitations": TO_ACKNOWLEDGE, ARCHITECTURE: TO_REVIEW}
+UNLABELLED = ("Candidate criteria",)  # optional sections that set no label: checked like OPTIONAL, never hold the merge
 NA_ALLOWED = {"Test results"}
 
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
@@ -87,7 +89,7 @@ def words(text: str) -> int:
 
 def sections(text: str) -> dict[str, str]:
     """Level-2 sections by heading (case as in OPTIONAL / REQUIRED when it matches), outside code fences."""
-    known = {name.casefold(): name for name in (*REQUIRED, *OPTIONAL)}
+    known = {name.casefold(): name for name in (*REQUIRED, *OPTIONAL, *UNLABELLED)}
     found: dict[str, list[str]] = {}
     current = None
     fenced = False
@@ -123,7 +125,7 @@ def check(body: str, structural: list[structure.Signal] = ()) -> Description:
         if name not in found:
             result.errors.append(f"missing section `## {name}`")
     for name, content in found.items():
-        if name not in REQUIRED and name not in OPTIONAL:
+        if name not in (*REQUIRED, *OPTIONAL, *UNLABELLED):
             continue
         if not content:
             hint = "" if name in REQUIRED else ": fill it, or delete it with its heading"
