@@ -74,7 +74,7 @@ The implementing agent answers your findings; you answer back, **two rounds at m
 
 ## Decision log
 
-You propose its lines; the implementing agent writes them. One line per architecture decision of the ticket, newest last:
+You propose its lines; the implementing agent writes them. One line per architecture decision of the ticket, as the shared rules define it (`~/.dev-kit/rules/shared-rules.md`, "Architecture review"), newest last; a finding answered by a placement, a name or a detail is no line:
 
 ```markdown
 - <YYYY-MM-DD> <choice> — <reason>[ — contested: <the other position>]

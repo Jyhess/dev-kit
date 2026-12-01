@@ -49,7 +49,7 @@ Ask every decision in one form of the core skill `ask` (rounds beyond 10 questio
 Then:
 
 1. Create the tickets the user agreed to, with the tracking skill; nothing without agreement.
-2. Write back what was settled, in a branch and a draft pull request of the project: a kept contested decision loses its ` — contested: …` part; an undone one is left to its ticket, which writes the new line.
+2. Write back what was settled, in a branch and a draft pull request of the project: a kept contested decision loses its ` — contested: …` part; an undone one is left to its ticket, which rewrites the line.
 3. Comment the report issue with the decisions, one line each, in English, the format `periodic_review.py deferred` reads; check the comment first with `periodic_review.py check` (stdin), which fails on a line out of the format:
 
    ```markdown
