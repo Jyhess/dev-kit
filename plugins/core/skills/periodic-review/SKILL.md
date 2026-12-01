@@ -34,8 +34,13 @@ Run the four parts; each one gives findings and the decisions it needs.
 
 Create, with the project's tracking skill, an issue titled `Periodic review <YYYY-MM-DD>`, without label:
 
-- **Summary** first, at most 25 lines: what the user must decide first (costly to undo, contested decisions, drifts), then one line per part with its count of findings. It fits one screen.
-- **Details** after: one section per part, each finding with its evidence and the proposed ticket or decision. A part without finding says so in one line.
+The reader has not followed the period: each part says what was looked at before what was found, and each finding says why it matters before what to do.
+
+- **Summary** first, at most 25 lines, fitting one screen:
+  1. what was reviewed (period, commits, tickets merged, what each part covered), in two or three lines;
+  2. the problems found, one line per part: its count of findings and the main one in plain words;
+  3. what the user must decide first (costly to undo, contested decisions, drifts), each with its finding's identifier (`A3`, `M1`), linked to its section of the details, and one line on what the decision changes.
+- **Details** after: one section per part, opening with what it covered; each finding under its identifier, as **problem** (what is wrong, in terms a reader new to the code follows), **impact** (what goes wrong, for whom, when, if it stays), **evidence** (files, lines, values), and **proposal** (the ticket or decision, and what it costs). A part without finding says so in one line.
 
 ## 4. Decisions
 
