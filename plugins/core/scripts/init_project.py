@@ -83,7 +83,6 @@ from string import Template
 from typing import Callable
 
 PLUGIN = Path(__file__).resolve().parents[1]
-TEMPLATES = PLUGIN / "templates"
 # Past texts of the template sections now in plugins/core/rules/shared-rules.md, ${placeholders} kept, and of the
 # generic Communication bullets, from the history of AGENTS.md, AGENTS.en/fr.md and CLAUDE.en/fr.md (frozen data).
 SHARED_HISTORY = Path(__file__).resolve().parent / "shared_rules_history.json"
@@ -92,7 +91,8 @@ MARKETPLACE = "jyhess"
 sys.path.insert(0, str(PLUGIN.parent / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
 import repository  # noqa: E402
-import templates_history  # noqa: E402
+from init_files import (TEMPLATES, Change, copy_state, copy_templates, plan_copy, read_json, render,  # noqa: E402
+                        unified_diff, write)
 
 DEFAULT_LANGUAGES = {"chat": "fr", "docs": "en", "code": "en", "wiki": "fr"}
 DOCS_PLUGINS = {"wiki-github": "docs-wiki-github", "docs-folder": "docs-folder"}
@@ -190,31 +190,9 @@ PRINCIPLES_FOLDER = "docs/design"
 PRINCIPLES_PAGES = ("principles.md", "errors.md", "robustness.md", "tests.md")
 
 
-@dataclass
-class Change:
-    description: str
-    apply: Callable[[], None]
-
-
-def render(template: str, **values: str) -> str:
-    return Template((TEMPLATES / template).read_text(encoding="utf-8")).substitute(values)
-
-
-def write(path: Path, text: str) -> Callable[[], None]:
-    def do() -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
-    return do
-
-
 def languages(answers: dict) -> dict[str, str]:
     """The languages of the answers, completed with the defaults."""
     return {**DEFAULT_LANGUAGES, **answers.get("languages", {})}
-
-
-def read_json(path: Path):
-    """A JSON file, which a Windows editor may have saved with a byte order mark."""
-    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def instruction_values(answers: dict) -> dict[str, str]:
@@ -334,16 +312,6 @@ def deviation(title: str, text: str, versions: list[str], values: dict[str, str]
     closest = max(rendered, key=lambda version: difflib.SequenceMatcher(None, version, normalized(text)).ratio())
     return f"AGENTS.md: section {title} kept as a local deviation from the shared rules, which it overrides:\n" + \
         unified_diff(closest, normalized(text), "shared rules", "AGENTS.md")
-
-
-def unified_diff(expected: str, actual: str, expected_label: str, actual_label: str,
-                 limit: int | None = None) -> str:
-    """The diff from `expected` to `actual`, one line of context, cut after `limit` lines when given."""
-    lines = list(difflib.unified_diff(expected.splitlines(), actual.splitlines(), expected_label, actual_label,
-                                      lineterm="", n=1))
-    if limit is not None and len(lines) > limit:
-        lines = lines[:limit] + [f"… {len(lines) - limit} more lines"]
-    return "\n".join(lines)
 
 
 def without_shared_copies(text: str, values: dict[str, str]) -> tuple[str, list[str], list[str]]:
@@ -1296,8 +1264,6 @@ def plan_verification(target: Path, answers: dict) -> tuple[list[Change], list[s
 PRE_PUSH = ".githooks/pre-push"
 PRE_COMMIT = ".githooks/pre-commit"
 VERIFY_WORKFLOW = ".github/workflows/verify.yml"
-# Lines of a hand-edited copy's diff shown in its note: enough for a few edits, short for a rewritten file.
-COPY_DIFF_LINES = 40
 # The note of an updated copy of a template that changes the rules the architecture check applies.
 ARCHITECTURE_UPDATE_NOTE = ("{} updated: run the architecture check and its tests, then declare the change in the "
                             "PR's `## Architecture changes` section")
@@ -1317,59 +1283,7 @@ def github_files(answers: dict) -> dict[str, str]:
     return {**files, **AUTO_MERGE_FILES} if answers.get("auto_merge") else files
 
 
-@dataclass(frozen=True)
-class Copy:
-    """A file of the project copied from a template: its state, the template's text and the file's."""
-    state: str  # "missing", "current", "past" (left untouched since a past version) or "edited"
-    wanted: str
-    text: str | None
-
-
-def copy_state(target: Path, relative: str, template: str, values: dict[str, str] | None) -> Copy:
-    """Compare the file with the template rendered with `values` (verbatim when they are None) and its past
-    versions, rendered with the same values: a copy rendered with other answers counts as edited."""
-    wanted = (TEMPLATES / template).read_text(encoding="utf-8") if values is None else render(template, **values)
-    path = target / relative
-    if not path.exists():
-        return Copy("missing", wanted, None)
-    text = path.read_text(encoding="utf-8")
-    if text == wanted:
-        return Copy("current", wanted, text)
-    return Copy("past" if templates_history.is_past_copy(template, text, values) else "edited", wanted, text)
-
-
-def plan_copy(target: Path, relative: str, template: str, values: dict[str, str] | None = None,
-              writer: Callable[[Path, str, str], Callable[[], None]] | None = None,
-              update_note: str | None = None) -> tuple[list[Change], list[str]]:
-    """Write a template rendered with `values` (verbatim when they are None) to a missing file or over an untouched
-    copy of a past version, with `update_note` ({} for the path) then; a copy edited by hand is kept and reported
-    with its diff. `writer(target, relative, text)` writes the file (default: a plain file)."""
-    copy = copy_state(target, relative, template, values)
-    write_text = writer or (lambda folder, path, content: write(folder / path, content))
-    if copy.state == "missing":
-        return [Change(f"create {relative}", write_text(target, relative, copy.wanted))], []
-    if copy.state == "past":
-        notes = [update_note.format(relative)] if update_note else []
-        return [Change(f"update {relative} (untouched copy of a past template)",
-                       write_text(target, relative, copy.wanted))], notes
-    if copy.state == "edited":
-        return [], [f"{relative} edited by hand, kept; its diff from the current template:\n"
-                    + unified_diff(copy.wanted, copy.text, f"template {template}", relative, COPY_DIFF_LINES)]
-    return [], []
-
-
-def copy_templates(target: Path, files: dict[str, str],
-                   update_note: str | None = None) -> tuple[list[Change], list[str]]:
-    """Copy the templates verbatim (plan_copy)."""
-    changes, notes = [], []
-    for path, template in files.items():
-        copied, copy_notes = plan_copy(target, path, template, update_note=update_note)
-        changes += copied
-        notes += copy_notes
-    return changes, notes
-
-
-def plan_auto_merge(answers: dict, github_repo: dict | None) -> list[str]:
+def plan_auto_merge(answers: dict, repository: dict | None) -> list[str]:
     """Check that the repository allows rebase merging, which auto-merge needs (its files: github_files)."""
     if not answers.get("auto_merge"):
         return []

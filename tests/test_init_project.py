@@ -14,6 +14,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 import doc_budget  # noqa: E402
+import init_files  # noqa: E402
 import init_project  # noqa: E402
 import templates_history  # noqa: E402
 
@@ -450,13 +451,13 @@ class InitProjectTest(unittest.TestCase):
         (self.project / ".github" / "scripts" / "structure.py").write_text("mine\n", encoding="utf-8")
         _, notes = self.plan({**ANSWERS, "auto_merge": True})
         note = next(n for n in notes if n.startswith(".github/scripts/structure.py edited by hand"))
-        self.assertEqual(len(note.splitlines()), 1 + init_project.COPY_DIFF_LINES + 1)
+        self.assertEqual(len(note.splitlines()), 1 + init_files.COPY_DIFF_LINES + 1)
         self.assertRegex(note.splitlines()[-1], r"^… \d+ more lines$")
 
     def test_updated_architecture_check_asks_to_run_and_declare_it(self):
         (self.project / ".github" / "scripts").mkdir(parents=True)
         (self.project / ".github" / "scripts" / "architecture.py").write_text("past\n", encoding="utf-8")
-        with mock.patch.object(init_project.templates_history, "is_past_copy", return_value=True):
+        with mock.patch.object(init_files.templates_history, "is_past_copy", return_value=True):
             changes, notes = init_project.plan_architecture(
                 self.project, {**ANSWERS, "architecture": init_project.RustArchitecture(exclude=())})
         self.assertIn("update .github/scripts/architecture.py (untouched copy of a past template)",
