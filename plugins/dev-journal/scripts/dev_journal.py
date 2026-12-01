@@ -32,6 +32,9 @@ import sys
 from pathlib import Path
 
 DEV_KIT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(DEV_KIT / "plugins" / "core" / "scripts"))
+import git_paths  # noqa: E402
+
 STATE_DIR = Path.home() / ".dev-journal"
 STATE = STATE_DIR / "state.json"
 TRANSCRIPTS = Path.home() / ".claude" / "projects"
@@ -91,9 +94,42 @@ def config_file(home: Path = Path.home()) -> Path:
 CONFIG = config_file()
 
 
+@functools.cache
 def journal_folder() -> Path:
-    """The journal clone."""
-    return DEV_KIT.parent / "dev-journal"
+    """The journal clone: `dev-journal` beside the main dev-kit clone, also seen from one of its worktrees."""
+    # A `.git` folder marks the main clone, where the per-prompt hook runs: no git process there.
+    main = DEV_KIT if (DEV_KIT / ".git").is_dir() else git_paths.main_clone(DEV_KIT) or DEV_KIT
+    return main.parent / "dev-journal"
+
+
+def platform_machine(platform: str = sys.platform) -> str:
+    """The default name of this machine, the suffix of its journal files."""
+    return {"darwin": "mac", "win32": "windows"}.get(platform, platform)
+
+
+def machine(path: Path = CONFIG) -> str:
+    """This machine's name: `machine` of its configuration, else its platform's."""
+    return load_json(path, {}).get("machine") or platform_machine()
+
+
+def journal_url(path: Path = CONFIG) -> str | None:
+    """The configured journal repository, cloned by the installer."""
+    return load_json(path, {}).get("journal_url")
+
+
+def configure(path: Path, name: str, today: dt.date, url: str | None = None) -> bool:
+    """Give the configuration its machine `name`, its `start` and the journal `url`, keeping the values it has.
+
+    Returns whether the file was written.
+    """
+    settings = load_json(path, None) or {}
+    wanted = {"machine": name, "start": today.isoformat(), **settings}
+    if url:
+        wanted["journal_url"] = url
+    if wanted == settings:
+        return False
+    save_json(path, wanted)
+    return True
 
 
 def config(journal: Path | None = None) -> dict:
@@ -102,9 +138,9 @@ def config(journal: Path | None = None) -> dict:
     if not cfg:
         sys.exit(f"Configuration absente : {CONFIG} (lance `python3 scripts/install.py --journal-url <URL>` dans dev-kit)")
     if not (journal / ".git").exists():
-        url = cfg.get("journal_url", "<URL du dépôt du journal>")
+        url = journal_url() or "<URL du dépôt du journal>"
         sys.exit(f"Dépôt du journal absent : git clone {url} {journal}")
-    return {**cfg, "journal": journal}
+    return {**cfg, "machine": machine(), "journal": journal}
 
 
 def now():

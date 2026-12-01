@@ -144,10 +144,6 @@ class SetupJournalTest(unittest.TestCase):
         _, notes = self.setup()
         self.assertEqual(notes, [])
 
-    def test_machine_name(self):
-        self.assertEqual(install.machine_name("darwin"), "mac")
-        self.assertEqual(install.machine_name("win32"), "windows")
-
 
 if __name__ == "__main__":
     unittest.main()

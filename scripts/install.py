@@ -11,7 +11,7 @@ Run it from the dev-kit clone (`python3 scripts/install.py`). It:
    their scripts, and links shared skills into Codex's user skill directory;
 4. points the clone's Git hooks at `.githooks` (pre-push checks);
 5. sets up the work journal when one is configured: clones the repository
-   given by `--journal-url` (or the `journal_url` of ~/.dev-journal/config.json)
+   given by `--journal-url` (or the configured `journal_url`)
    as `dev-journal` next to dev-kit, writes the config. An existing clone is
    used as it is. Without either, the journal is skipped. The hourly scheduled
    task is created in the desktop app by hand: the script says when it is
@@ -91,10 +91,6 @@ def install(runner: Runner, claude: str, root: Path) -> list[str]:
     return done
 
 
-def machine_name(platform: str = sys.platform) -> str:
-    return {"darwin": "mac", "win32": "windows"}.get(platform, platform)
-
-
 def setup_journal(runner: Runner, home: Path, journal: Path, machine: str,
                   url: str | None = None) -> tuple[list[str], list[str]]:
     """Bring the work journal of this machine to the installed state; return what was done, and notes.
@@ -104,8 +100,7 @@ def setup_journal(runner: Runner, home: Path, journal: Path, machine: str,
     """
     done, notes = [], []
     path = dev_journal.config_file(home)
-    config = dev_journal.load_json(path, None) or {}
-    url = url or config.get("journal_url")
+    url = url or dev_journal.journal_url(path)
     if not (journal / ".git").exists():
         if not url:
             notes.append("work journal skipped: run again with --journal-url <URL of your journal repository>"
@@ -113,12 +108,8 @@ def setup_journal(runner: Runner, home: Path, journal: Path, machine: str,
             return done, notes
         check(runner(["git", "clone", "--quiet", url, str(journal)]))
         done.append(f"journal repository cloned into {journal}")
-    wanted = {"machine": machine, "start": dt.date.today().isoformat(), **config}
-    if url:
-        wanted["journal_url"] = url
-    if wanted != config:
-        dev_journal.save_json(path, wanted)
-        done.append(f"{path} written (machine {wanted['machine']})")
+    if dev_journal.configure(path, machine, dt.date.today(), url):
+        done.append(f"{path} written (machine {dev_journal.machine(path)})")
     tasks = {p: p.read_text(encoding="utf-8") for p in (home / ".claude" / "scheduled-tasks").glob("*/SKILL.md")}
     if not any(dev_journal.MARKER in text for text in tasks.values()):
         notes.append(f"create the hourly journal task in the desktop app: {HOURLY_TASK}")
@@ -146,7 +137,7 @@ def main() -> None:
         done.extend(install_codex.record_root(ROOT))
         done.extend(install_codex.install(ROOT))
         done.extend(install_codex.link_rules(ROOT))
-        journal_done, notes = setup_journal(run, Path.home(), dev_journal.journal_folder(), machine_name(),
+        journal_done, notes = setup_journal(run, Path.home(), dev_journal.journal_folder(), dev_journal.platform_machine(),
                                             args.journal_url)
     except (RuntimeError, ValueError, OSError) as exc:
         sys.exit(f"Installation failed: {exc}")
