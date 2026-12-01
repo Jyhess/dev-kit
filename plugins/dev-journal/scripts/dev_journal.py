@@ -62,6 +62,9 @@ NOTES_HEADING = "## Notes"
 NOTE_TIME = re.compile(r"^\d{2}:\d{2}$")
 # Reflog actions that create a commit on this machine; pulls, fetches and rebases are left out.
 LOCAL_ACTION = re.compile(r"^(commit( \([a-z]+\))?|cherry-pick|revert|merge [^:]+: Merge made)")
+DAY_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})-(.+)\.md$")
+# The ticket measures of the journal clone, one folder per project (docs/ticket-measures.md).
+MEASURES = "measures"
 SYNC_SUBJECT = re.compile(r"^Journal \S+ \d{4}-\d{2}-\d{2}")
 
 
@@ -149,7 +152,7 @@ def measures_folder(repo: Path, project: str | None = None, root: Path | None = 
     journal's `measures`, `project` the name of the repository's main clone (not `project_name`'s origin name:
     the existing histories are keyed by the clone's folder); None without a journal clone."""
     journal = journal_folder()
-    root = root or (journal / "measures" if journal.is_dir() else None)
+    root = root or (journal / MEASURES if journal.is_dir() else None)
     return root / (project or (repository.main_clone(repo) or repo).name) if root else None
 
 
@@ -222,6 +225,14 @@ def day_dir(journal, day):
 
 def day_file(journal, day, machine):
     return day_dir(journal, day) / f"{day.isoformat()}-{machine}.md"
+
+
+def day_files(journal):
+    """Yield (day, machine, path) for every day file of the journal, in path order."""
+    for path in sorted((Path(journal) / "journal").rglob("*.md")):
+        m = DAY_FILE.match(path.name)
+        if m:
+            yield m.group(1), m.group(2), path
 
 
 def parse_entries(path):
@@ -580,8 +591,8 @@ def cmd_note(args):
 
 
 def sync_paths(journal) -> list[str]:
-    """The entries, and the ticket measures of scripts/ticket_measures.py once there are some."""
-    return ["journal"] + (["measures"] if (Path(journal) / "measures").is_dir() else [])
+    """The entries, and the ticket measures once there are some."""
+    return ["journal"] + ([MEASURES] if (Path(journal) / MEASURES).is_dir() else [])
 
 
 def cmd_sync(args):

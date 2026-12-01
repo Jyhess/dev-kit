@@ -18,8 +18,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL_CONFIG = Path.home() / ".dev-kit" / "config.json"
-RULES_LINK = Path.home() / ".dev-kit" / "rules"
+sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
+import local_config  # noqa: E402
+
 # Prefix of the Codex link names, `dev-kit-<plugin>-<skill>`,
 # so generic skill names (docs, note, com…) cannot collide with other Codex skills.
 LINK_PREFIX = "dev-kit-"
@@ -27,20 +28,6 @@ LINK_PREFIX = "dev-kit-"
 
 def windows() -> bool:
     return os.name == "nt"
-
-
-def record_root(root: Path = ROOT, config: Path = LOCAL_CONFIG) -> list[str]:
-    """Set `root` in the local config, keeping its other entries; an unreadable config raises ValueError."""
-    data = json.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
-    if not isinstance(data, dict):
-        raise ValueError(f"{config} is not a JSON object")
-    wanted = str(root.resolve())
-    if data.get("root") == wanted:
-        return []
-    data["root"] = wanted
-    config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return [f"dev-kit root recorded in {config}"]
 
 
 def codex_skills_dir() -> Path:
@@ -139,7 +126,7 @@ def remove_stale_links(root: Path, target_dir: Path, wanted: set[str]) -> list[s
     return messages
 
 
-def link_rules(root: Path = ROOT, link: Path = RULES_LINK) -> list[str]:
+def link_rules(root: Path = ROOT, link: Path = local_config.rules_link()) -> list[str]:
     """Link ~/.dev-kit/rules to the clone's shared rules, which AGENTS.md's Shared rules section points to.
 
     A link elsewhere (a former clone) is replaced; anything else is kept with a warning.
@@ -163,7 +150,7 @@ def link_rules(root: Path = ROOT, link: Path = RULES_LINK) -> list[str]:
 
 def main() -> None:
     try:
-        messages = record_root() + install() + link_rules()
+        messages = local_config.record_root(ROOT) + install() + link_rules()
     except (ValueError, OSError) as exc:
         sys.exit(f"Codex installation failed: {exc}")
     for message in messages:

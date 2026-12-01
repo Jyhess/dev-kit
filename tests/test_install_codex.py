@@ -1,6 +1,5 @@
-"""Tests of the Codex skill links and the clone root entry (scripts/install_codex.py)."""
+"""Tests of the Codex skill links and the shared rules link (scripts/install_codex.py)."""
 
-import json
 import os
 import re
 import subprocess
@@ -82,33 +81,6 @@ class CodexLinksTest(unittest.TestCase):
         self.assertEqual(args[0][:4], ["cmd", "/c", "mklink", "/J"])
         self.assertNotIn("shell", kwargs)
         self.assertTrue(any("Access is denied." in m for m in messages), messages)
-
-
-class RecordRootTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.config = Path(tmp.name) / ".dev-kit" / "config.json"
-        self.clone = Path(tmp.name) / "dev-kit"
-
-    def test_writes_the_root(self):
-        install_codex.record_root(self.clone, self.config)
-        self.assertEqual(json.loads(self.config.read_text(encoding="utf-8")), {"root": str(self.clone.resolve())})
-
-    def test_keeps_the_other_entries_and_is_idempotent(self):
-        self.config.parent.mkdir()
-        self.config.write_text(json.dumps({"connectors": {"linear": "mcp__x"}, "root": "/old"}), encoding="utf-8")
-        self.assertTrue(install_codex.record_root(self.clone, self.config))
-        self.assertEqual(json.loads(self.config.read_text(encoding="utf-8")),
-                         {"connectors": {"linear": "mcp__x"}, "root": str(self.clone.resolve())})
-        self.assertEqual(install_codex.record_root(self.clone, self.config), [])
-
-    def test_unreadable_config_is_an_error_not_overwritten(self):
-        self.config.parent.mkdir()
-        self.config.write_text("{not json", encoding="utf-8")
-        with self.assertRaises(ValueError):
-            install_codex.record_root(self.clone, self.config)
-        self.assertEqual(self.config.read_text(encoding="utf-8"), "{not json")
 
 
 class RulesLinkTest(unittest.TestCase):
