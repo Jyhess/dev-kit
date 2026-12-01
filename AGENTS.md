@@ -36,6 +36,7 @@ Audience: the user (Jyhess), and readers of their methods. Stack: Python 3 scrip
 - Scripts and hooks are Python 3, called as `python3`, and run on Windows and macOS; each states its role in its docstring.
 - `plugins/core/templates/` is what `project-init` writes into a project; dev-kit's `.githooks/`, `.github/` workflows, scripts and PR template are copies of it (`docs/auto-merge.md`, `docs/pr-description.md`).
 - The script folders and the folders each may import are declared in `docs/architecture.json`, checked by `scripts/dependencies.py` (`tests/test_dependencies.py`); changing either is an architecture change.
+- Each file format (configuration, state, history) has one owning module, listed in `tests/test_format_owners.py`; any other module goes through the owner's functions.
 - No private data in tracked files: local values go in `~/.dev-kit/config.json` (connector ids, clone `root`) or the private words refused at pre-push (`private-words` of the `dev-journal` clone, shared; the ignored `.private-words`, this project's own) and `history/`.
 
 ## Verification
