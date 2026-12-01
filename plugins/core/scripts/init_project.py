@@ -329,10 +329,14 @@ def deviation(title: str, text: str, versions: list[str], values: dict[str, str]
     """The section's diff against the closest past version, rendered with the project's answers."""
     rendered = [Template(version).safe_substitute(values) for version in versions]
     closest = max(rendered, key=lambda version: difflib.SequenceMatcher(None, version, normalized(text)).ratio())
-    diff = difflib.unified_diff(closest.splitlines(), normalized(text).splitlines(), "shared rules", "AGENTS.md",
-                                lineterm="", n=1)
     return f"AGENTS.md: section {title} kept as a local deviation from the shared rules, which it overrides:\n" + \
-        "\n".join(diff)
+        unified_diff(closest, normalized(text), "shared rules", "AGENTS.md")
+
+
+def unified_diff(expected: str, actual: str, expected_label: str, actual_label: str) -> str:
+    """The diff from `expected` to `actual`, one line of context."""
+    return "\n".join(difflib.unified_diff(expected.splitlines(), actual.splitlines(), expected_label, actual_label,
+                                          lineterm="", n=1))
 
 
 def without_shared_copies(text: str, values: dict[str, str]) -> tuple[str, list[str], list[str]]:
@@ -403,9 +407,7 @@ def plan_principles(target: Path, answers: dict) -> list[Change]:
     """The shared design principles AGENTS.md points to; an existing page is the project's own and is kept."""
     if not has_design(answers):
         return []
-    return [Change(f"create {PRINCIPLES_FOLDER}/{page}",
-                   write(target / PRINCIPLES_FOLDER / page, (TEMPLATES / "design" / page).read_text(encoding="utf-8")))
-            for page in PRINCIPLES_PAGES if not (target / PRINCIPLES_FOLDER / page).exists()]
+    return copy_templates(target, {f"{PRINCIPLES_FOLDER}/{page}": f"design/{page}" for page in PRINCIPLES_PAGES})
 
 
 def plan_architecture_documents(target: Path, answers: dict) -> tuple[list[Change], list[str]]:
@@ -1037,12 +1039,12 @@ def plan_dotnet(target: Path, answers: dict, architecture: DotnetArchitecture) -
     if framework is None:
         notes.append(f"architecture: no known test framework in {architecture.project} "
                      f"({', '.join(f.package for f in TEST_FRAMEWORKS)}): ArchitectureTest.cs not created")
-    elif not (target / architecture.test).exists():
-        test = render("ArchitectureTest.cs", framework_using=framework.using + "\n", namespace=architecture.namespace,
-                      root=architecture.root, assembly=architecture.assembly,
-                      class_attribute=framework.class_attribute + "\n" if framework.class_attribute else "",
-                      test_attribute=framework.test_attribute)
-        changes.append(Change(f"create {architecture.test}", write(target / architecture.test, test)))
+    else:
+        changes += plan_copy(target, architecture.test, "ArchitectureTest.cs", {
+            "framework_using": framework.using + "\n", "namespace": architecture.namespace, "root": architecture.root,
+            "assembly": architecture.assembly,
+            "class_attribute": framework.class_attribute + "\n" if framework.class_attribute else "",
+            "test_attribute": framework.test_attribute})
     steps = ([] if architecture.has_package else [f"dotnet add {architecture.project} package {ARCHUNIT_PACKAGE}"]) + [
         f"python3 {ARCHITECTURE_SCRIPT} --write (writes the components of {DIAGRAM} from the namespaces)",
         SLOW_STEP, MODEL_STEP,
@@ -1143,9 +1145,9 @@ def plan_kotlin(target: Path, answers: dict, architecture: KotlinArchitecture) -
     if architecture.framework is None:
         notes.append(f"architecture: no JUnit 4 or 5 dependency in {architecture.build_file} or {VERSION_CATALOG}: "
                      "ArchitectureTest.kt not created")
-    elif not (target / architecture.test).exists():
-        test = render("ArchitectureTest.kt", root=architecture.root, test_import=architecture.framework.test_import)
-        changes.append(Change(f"create {architecture.test}", write(target / architecture.test, test)))
+    else:
+        changes += plan_copy(target, architecture.test, "ArchitectureTest.kt",
+                             {"root": architecture.root, "test_import": architecture.framework.test_import})
     build_file = target / architecture.build_file
     updated = gradle_test_setup(build_file.read_text(encoding="utf-8"), build_file.suffix == ".gradle",
                                 architecture.has_package)
@@ -1240,29 +1242,23 @@ def plan_verification(target: Path, answers: dict) -> list[Change]:
     verify = answers.get("verify")
     if not verify:
         return []
-    changes = []
-    if not (target / PRE_PUSH).exists():
-        changes.append(Change(f"create {PRE_PUSH}",
-                              write_hook(target, PRE_PUSH, render("pre-push", verify=verify_command(answers)))))
+    changes = plan_copy(target, PRE_PUSH, "pre-push", {"verify": verify_command(answers)}, write_hook)
     # The verification runs before each push; a pre-commit hook that still runs it is replaced by the warnings.
     pre_commit = target / PRE_COMMIT
-    warnings = render("pre-commit")
-    if not pre_commit.exists():
-        changes.append(Change(f"create {PRE_COMMIT}", write_hook(target, PRE_COMMIT, warnings)))
-    elif verify in pre_commit.read_text(encoding="utf-8"):
+    if pre_commit.is_file() and verify in pre_commit.read_text(encoding="utf-8"):
         changes.append(Change(f"update {PRE_COMMIT} (warnings only, the verification moves to pre-push)",
-                              write_hook(target, PRE_COMMIT, warnings)))
+                              write_hook(target, PRE_COMMIT, render("pre-commit"))))
+    else:
+        changes += plan_copy(target, PRE_COMMIT, "pre-commit", {}, write_hook)
     if answers.get("ci"):
-        workflow = target / ".github" / "workflows" / "verify.yml"
-        if not workflow.exists():
-            changes.append(Change("create .github/workflows/verify.yml",
-                                  write(workflow, render("github-workflows/verify.yml", verify=verify_command(answers),
-                                                         install=JS_CI_INSTALL if is_js(answers) else ""))))
+        changes += plan_copy(target, VERIFY_WORKFLOW, "github-workflows/verify.yml",
+                             {"verify": verify_command(answers), "install": JS_CI_INSTALL if is_js(answers) else ""})
     return changes
 
 
 PRE_PUSH = ".githooks/pre-push"
 PRE_COMMIT = ".githooks/pre-commit"
+VERIFY_WORKFLOW = ".github/workflows/verify.yml"
 # The scripts checking a PR description, which auto_merge.py imports (checked by tests/test_init_project.py).
 PR_SCRIPTS = {".github/scripts/pr_description.py": "github-scripts/pr_description.py",
               ".github/scripts/structure.py": "github-scripts/structure.py"}
@@ -1279,10 +1275,20 @@ def github_files(answers: dict) -> dict[str, str]:
     return {**files, **AUTO_MERGE_FILES} if answers.get("auto_merge") else files
 
 
+def plan_copy(target: Path, relative: str, template: str, values: dict[str, str] | None = None,
+              writer: Callable[[Path, str, str], Callable[[], None]] | None = None) -> list[Change]:
+    """Write a template to a path that does not exist yet: rendered with `values`, or verbatim when they are None;
+    `writer(target, relative, text)` writes it (default: a plain file)."""
+    if (target / relative).exists():
+        return []
+    text = (TEMPLATES / template).read_text(encoding="utf-8") if values is None else render(template, **values)
+    write_text = writer or (lambda folder, path, content: write(folder / path, content))
+    return [Change(f"create {relative}", write_text(target, relative, text))]
+
+
 def copy_templates(target: Path, files: dict[str, str]) -> list[Change]:
-    """Copy the templates to the paths that do not exist yet."""
-    return [Change(f"create {path}", write(target / path, (TEMPLATES / template).read_text(encoding="utf-8")))
-            for path, template in files.items() if not (target / path).exists()]
+    """Copy the templates verbatim to the paths that do not exist yet."""
+    return [change for path, template in files.items() for change in plan_copy(target, path, template)]
 
 
 def plan_auto_merge(answers: dict, repository: dict | None) -> list[str]:
