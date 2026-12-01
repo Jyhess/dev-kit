@@ -17,21 +17,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from fnmatch import fnmatch
 from pathlib import Path, PurePosixPath
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from repository import output  # noqa: E402
+
 DEFAULTS = {"AGENTS.md": 5_000, "CLAUDE.md": 5_000, "README.md": 10_000, "SKILL.md": 10_000, "*.md": 15_000}
 CONFIG = ".doc-budgets.json"
-
-
-def git(folder: Path, *args: str) -> str | None:
-    try:
-        result = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, encoding="utf-8")
-    except OSError:
-        return None
-    return result.stdout if result.returncode == 0 else None
 
 
 def budgets(project: Path) -> dict[str, int]:
@@ -50,15 +44,15 @@ def budget(path: str, limits: dict[str, int]) -> int | None:
 
 def warnings(project: Path, staged: bool) -> list[str]:
     if staged:
-        listed = git(project, "diff", "--cached", "--name-only", "--diff-filter=AMR", "-z") or ""
+        listed = output(project, "diff", "--cached", "--name-only", "--diff-filter=AMR", "-z") or ""
     else:
-        listed = git(project, "ls-files", "-z") or ""
+        listed = output(project, "ls-files", "-z") or ""
     limits = budgets(project)
     found = []
     for path in filter(None, listed.split("\0")):
         if not path.lower().endswith(".md"):
             continue
-        size = git(project, "cat-file", "-s", f":{path}")
+        size = output(project, "cat-file", "-s", f":{path}")
         limit = budget(path, limits)
         if size and limit is not None and int(size) > limit:
             found.append(f"warning: doc budget: {path} is {int(size):,} bytes, over its {limit:,}-byte budget"
@@ -71,7 +65,7 @@ def main() -> None:
     parser.add_argument("--project", type=Path, default=Path("."), help="project folder (default: current folder)")
     parser.add_argument("--staged", action="store_true", help="check the .md files of the staged changes only")
     args = parser.parse_args()
-    project = Path((git(args.project, "rev-parse", "--show-toplevel") or str(args.project)).strip())
+    project = Path((output(args.project, "rev-parse", "--show-toplevel") or str(args.project)).strip())
     for line in warnings(project, args.staged):
         print(line)
     sys.exit(0)

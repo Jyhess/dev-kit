@@ -203,8 +203,7 @@ class Linear:
 
 def count_tests(repo: Path, sha: str) -> dict[str, int] | None:
     """Test functions per layer (the folder under the tests folder) in commit `sha`; None when it is not here."""
-    result = subprocess.run(["git", "-C", str(repo), "grep", "-c", "-E", TEST_PATTERN, sha, "--"],
-                            capture_output=True, text=True, encoding="utf-8", timeout=GIT_TIMEOUT_S)
+    result = repository.run(repo, "grep", "-c", "-E", TEST_PATTERN, sha, "--", timeout=GIT_TIMEOUT_S)
     if result.returncode not in (0, 1):
         return None
     out: Counter = Counter()
@@ -477,10 +476,9 @@ def machine_name() -> str:
 
 
 def current(repo: Path) -> tuple[str, str]:
-    def git(*args):
-        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                              encoding="utf-8", timeout=GIT_TIMEOUT_S).stdout.strip()
-    return git("rev-parse", "--abbrev-ref", "HEAD"), git("rev-parse", "HEAD")
+    def rev_parse(*args):
+        return repository.run(repo, "rev-parse", *args, timeout=GIT_TIMEOUT_S).stdout.strip()
+    return rev_parse("--abbrev-ref", "HEAD"), rev_parse("HEAD")
 
 
 def run_tests(script: str, repo: Path, folder: Path | None, clock=time.time) -> int:

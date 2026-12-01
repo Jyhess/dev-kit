@@ -3,7 +3,7 @@
 
 Run by the core plugin on `PostToolUse` for Edit, Write and MultiEdit. Two kinds of hits:
 
-- an added line of a file that is not a doc (vocabulary_check.is_doc) holding a word of MARKERS,
+- an added line of a file that is not a doc (repository.is_doc) holding a word of MARKERS,
   or a `TODO` comment citing no ticket (ticket_refs.TICKET_CITATION); text in quotes or backticks
   is skipped, so code naming a marker does not fire;
 - a new doc file (Markdown, text…) inside the session's folder, outside ALLOWED_MD_DIRS and
@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ticket_refs import TICKET_CITATION  # noqa: E402
-from vocabulary_check import is_doc  # noqa: E402
+from repository import is_doc  # noqa: E402
 
 MARKERS = re.compile(
     r"\b(?:hack(?:s|y|ed)?|work-?arounds?|for simplicity|for now|quick fix|good enough"

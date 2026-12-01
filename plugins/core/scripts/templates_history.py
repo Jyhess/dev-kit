@@ -21,6 +21,9 @@ from functools import cache
 from pathlib import Path
 from string import Template
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import repository  # noqa: E402
+
 HISTORY = Path(__file__).resolve().parent / "templates_history.json"
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 
@@ -62,14 +65,10 @@ def unrecorded(history: dict[str, dict], templates: Path = TEMPLATES) -> list[st
 
 def git_versions(templates: Path, name: str) -> list[str]:
     """The texts of the template in its git log, newest first, with LF line endings as `read_text` gives them."""
-    top = Path(git(templates, "rev-parse", "--show-toplevel").strip()).resolve()
+    top = Path(repository.run(templates, "rev-parse", "--show-toplevel", check=True).stdout.strip()).resolve()
     relative = (templates / name).resolve().relative_to(top).as_posix()
-    return [git(top, "show", f"{commit}:{relative}").replace("\r\n", "\n")
-            for commit in git(top, "log", "--format=%H", "--", relative).split()]
-
-
-def git(folder: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, check=True).stdout.decode("utf-8")
+    return [repository.run(top, "show", f"{commit}:{relative}", check=True).stdout.replace("\r\n", "\n")
+            for commit in repository.run(top, "log", "--format=%H", "--", relative, check=True).stdout.split()]
 
 
 def record(history_file: Path = HISTORY, templates: Path = TEMPLATES) -> list[str]:
@@ -93,7 +92,7 @@ def record(history_file: Path = HISTORY, templates: Path = TEMPLATES) -> list[st
 def main() -> None:
     try:
         changed = record()
-    except (LookupError, OSError, subprocess.CalledProcessError) as exc:
+    except (LookupError, OSError, subprocess.SubprocessError) as exc:
         print(f"templates_history: {exc}", file=sys.stderr)
         sys.exit(1)
     print("\n".join(f"recorded: {name}" for name in changed) or "Nothing to record.")
