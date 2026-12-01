@@ -132,6 +132,7 @@ class InitProjectTest(unittest.TestCase):
                          {"docs-folder@jyhess": True, "tracking-github-issues@jyhess": True,
                           "anthropic-skills@inline": False})
         self.assertIn("* text=auto", self.read(".gitattributes"))
+        self.assertIn("docs/architecture/decisions.md merge=union", self.read(".gitattributes").splitlines())
         self.assertNotIn("eol=lf\n*", self.read(".gitattributes").split("\n", 1)[0])
         for pattern in ("*~", "*.un~", "*.swp", "*.swo"):
             self.assertIn(pattern, self.read(".gitignore").splitlines())
