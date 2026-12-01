@@ -1,1 +1,1 @@
-{"architecture_patterns": [".claude-plugin/marketplace.json"]}
+{"architecture_patterns": [".claude-plugin/marketplace.json", "scripts/dependencies.py", "tests/test_dependencies.py"]}
