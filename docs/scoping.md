@@ -83,6 +83,6 @@ Budget: none, assumed. Time spent goes into the work journal ([dev-journal.md](d
 | Its hook is installed by `install.py` | one install path for both machines |
 | The hourly task is the `/dev-journal:hourly` skill; each machine's scheduled task is one sentence starting with `[dev-journal]` | one text, no per-machine paths |
 | The data repository is a private one of the user's own, given once by `install.py --journal-url`, apart from dev-kit | entries stay private; dev-kit is public |
-| The dev folder is the parent of the dev-journal clone, next to dev-kit; `~/.dev-journal/config.json` keeps only `machine` and `start` | `dvp` and `dev` with no setting |
+| The dev folder is the parent of the dev-journal clone, next to dev-kit; `~/.dev-journal/config.json` keeps only `machine`, `start` and `journal_url`, read and written by `dev_journal.py` alone | `dvp` and `dev` with no setting |
 | Local commits are read from the reflogs; sync commits `Journal <machine> …` are left out | pulled commits never count as local actions |
 | An entry's project is the GitHub repository name (`origin`) or the folder name; a wiki repository is its own project; `--project` is required | reviews sum a project's hours over a period |
