@@ -1389,7 +1389,7 @@ def plan_journal(target: Path, journal: Path) -> tuple[list[Change], list[str]]:
                    lambda: dev_journal.register(journal, [target]))], []
 
 
-def plan(target: Path, answers: dict, journal: Path = dev_journal.JOURNAL_REPO,
+def plan(target: Path, answers: dict, journal: Path | None = None,
          available: set[str] | None = None,
          gh: Callable[..., str | None] = run_gh,
          local_config: Path = LOCAL_CONFIG) -> tuple[list[Change], list[str]]:
@@ -1406,7 +1406,7 @@ def plan(target: Path, answers: dict, journal: Path = dev_journal.JOURNAL_REPO,
     connector_changes, connector_notes = plan_connectors(main, answers, local_config)
     settings += connector_changes
     notes += connector_notes
-    journal_changes, journal_notes = plan_journal(main, journal)
+    journal_changes, journal_notes = plan_journal(main, journal or dev_journal.journal_folder())
     glossary_changes, glossary_notes = plan_glossary(target, answers, main)
     on_github = has_github_remote(target)
     repository = github_repository(target, gh) if on_github else None
@@ -1437,7 +1437,7 @@ def main() -> None:
     parser.add_argument("target", type=Path)
     parser.add_argument("answers", type=Path)
     parser.add_argument("--apply", action="store_true", help="make the changes (default: only list them)")
-    parser.add_argument("--journal", type=Path, default=dev_journal.JOURNAL_REPO,
+    parser.add_argument("--journal", type=Path,
                         help="dev-journal clone (default: next to dev-kit)")
     args = parser.parse_args()
     answers = read_json(args.answers)

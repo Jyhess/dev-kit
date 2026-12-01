@@ -32,9 +32,7 @@ import sys
 from pathlib import Path
 
 DEV_KIT = Path(__file__).resolve().parents[3]
-JOURNAL_REPO = DEV_KIT.parent / "dev-journal"
 STATE_DIR = Path.home() / ".dev-journal"
-CONFIG = STATE_DIR / "config.json"
 STATE = STATE_DIR / "state.json"
 TRANSCRIPTS = Path.home() / ".claude" / "projects"
 SCRIPT = Path(__file__).resolve()
@@ -85,7 +83,21 @@ def save_json(path, data):
     os.replace(tmp, path)
 
 
-def config(journal: Path = JOURNAL_REPO) -> dict:
+def config_file(home: Path = Path.home()) -> Path:
+    """This machine's journal configuration."""
+    return home / STATE_DIR.name / "config.json"
+
+
+CONFIG = config_file()
+
+
+def journal_folder() -> Path:
+    """The journal clone."""
+    return DEV_KIT.parent / "dev-journal"
+
+
+def config(journal: Path | None = None) -> dict:
+    journal = journal or journal_folder()
     cfg = load_json(CONFIG, None)
     if not cfg:
         sys.exit(f"Configuration absente : {CONFIG} (lance `python3 scripts/install.py --journal-url <URL>` dans dev-kit)")
@@ -593,7 +605,7 @@ def cmd_check(args):
 
 
 def cmd_pull(args):
-    pull_now(args.journal)
+    pull_now(args.journal or journal_folder())
 
 
 def cmd_status(args):
@@ -623,7 +635,7 @@ def main():
     sub.add_parser("check").set_defaults(func=cmd_check)
     sub.add_parser("sync").set_defaults(func=cmd_sync)
     bg_pull = sub.add_parser("pull")
-    bg_pull.add_argument("--journal", type=Path, default=JOURNAL_REPO)
+    bg_pull.add_argument("--journal", type=Path)
     bg_pull.set_defaults(func=cmd_pull)
     sub.add_parser("status").set_defaults(func=cmd_status)
     reg = sub.add_parser("register")

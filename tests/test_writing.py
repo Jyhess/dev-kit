@@ -16,7 +16,7 @@ class VoiceProfileTest(unittest.TestCase):
         text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
         path = re.search(r"`<dev folder>/(dev-journal/voice\.md)`, `<dev folder>` being the parent of `<dev-kit>`", text)
         self.assertIsNotNone(path, "SKILL.md must give the profile's path from the dev-kit clone")
-        expected = (dev_journal.JOURNAL_REPO / "voice.md").resolve()
+        expected = (dev_journal.journal_folder() / "voice.md").resolve()
         self.assertEqual((ROOT.parent / path.group(1)).resolve(), expected)
 
     def test_only_the_example_profile_is_in_dev_kit(self):
