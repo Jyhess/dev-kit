@@ -58,6 +58,8 @@ FORMATS = (
            ".doc-budgets.json"),
     Format("context size state", segment("dev-kit-context-size"), "plugins/core/scripts/context_size.py",
            "/tmp/dev-kit-context-size/s.json"),
+    Format("decision log", segment(r"decisions\.md"), "plugins/core/scripts/decision_log.py",
+           "docs/architecture/decisions.md"),
     Format("auto-merge configuration", segment(r"auto-merge\.json"), TEMPLATE_SCRIPTS + "structure.py",
            ".github/auto-merge.json"),
 )

@@ -11,11 +11,13 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 # A git command that hangs (network, lock) would freeze a hook or the unattended journal.
 TIMEOUT_S = 60
 MAIN_CLONE_TIMEOUT_S = 5
 DOC_SUFFIXES = {".md", ".markdown", ".txt", ".rst"}
+ZERO_SHA = re.compile(r"^0+$")
 
 
 def run(folder: Path, *args: str, timeout: float = TIMEOUT_S, check: bool = False) -> subprocess.CompletedProcess:
@@ -33,6 +35,31 @@ def output(folder: Path, *args: str, timeout: float = TIMEOUT_S) -> str | None:
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
     return result.stdout if result.returncode == 0 else None
+
+
+def default_branch(folder: Path, timeout: float = TIMEOUT_S) -> str | None:
+    """`origin/main` when origin's default branch is known, else None; raises like `run`."""
+    ref = run(folder, "rev-parse", "--abbrev-ref", "origin/HEAD", timeout=timeout)
+    return ref.stdout.strip() if ref.returncode == 0 and ref.stdout.strip() != "origin/HEAD" else None
+
+
+class PushedRef(NamedTuple):
+    """A line of the pre-push hook's stdin; `remote_sha` is None for a ref new on the remote."""
+    local_ref: str
+    local_sha: str
+    remote_ref: str
+    remote_sha: str | None
+
+
+def pushed_refs(lines: list[str]) -> list[PushedRef]:
+    """The pushed refs of the pre-push stdin lines, deleted refs skipped."""
+    refs = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 4 or ZERO_SHA.match(parts[1]):
+            continue
+        refs.append(PushedRef(parts[0], parts[1], parts[2], None if ZERO_SHA.match(parts[3]) else parts[3]))
+    return refs
 
 
 def main_clone(folder: Path) -> Path | None:

@@ -32,12 +32,17 @@ TOTAL_TIMEOUT_S = 25  # under the hook's 30 s timeout, with room for Python's st
 deadline: float | None = None  # time.monotonic() value past which no git call runs; set by main()
 
 
-def git_before_deadline(repo: Path, *args: str, timeout: float = GIT_TIMEOUT_S) -> subprocess.CompletedProcess:
+def before_deadline(timeout: float, *args: str) -> float:
+    """`timeout` cut to the time left before the deadline; raises TimeoutExpired once it is past."""
     if deadline is not None:
         timeout = min(timeout, deadline - time.monotonic())
         if timeout <= 0:
             raise subprocess.TimeoutExpired(["git", *args], 0)
-    return repository.run(repo, *args, timeout=timeout)
+    return timeout
+
+
+def git_before_deadline(repo: Path, *args: str, timeout: float = GIT_TIMEOUT_S) -> subprocess.CompletedProcess:
+    return repository.run(repo, *args, timeout=before_deadline(timeout, *args))
 
 
 OFFLINE = "dev-kit : mise à jour impossible (hors ligne ?), la version locale est utilisée."
@@ -60,12 +65,6 @@ def commits(count: int) -> str:
 
 def updated(count: int, prefix: str = "dev-kit mis à jour") -> str:
     return f"{prefix} ({commits(count)}) : actif à la prochaine session, ou tout de suite avec /reload-plugins."
-
-
-def default_branch(repo: Path) -> str | None:
-    """`origin/main` when origin's default branch is known, else None."""
-    ref = git_before_deadline(repo, "rev-parse", "--abbrev-ref", "origin/HEAD")
-    return ref.stdout.strip() if ref.returncode == 0 and ref.stdout.strip() != "origin/HEAD" else None
 
 
 def leave_branch(repo: Path, branch: str, remote: str) -> str | None:
@@ -97,7 +96,7 @@ def update(repo: Path) -> str | None:
     head = git_before_deadline(repo, "rev-parse", "--abbrev-ref", "HEAD")
     if head.returncode != 0:
         return None  # not a git clone
-    remote = default_branch(repo)
+    remote = repository.default_branch(repo, before_deadline(GIT_TIMEOUT_S, "rev-parse", "origin/HEAD"))
     if remote and head.stdout.strip() != remote.split("/", 1)[1]:
         return leave_branch(repo, head.stdout.strip(), remote)
     if git_before_deadline(repo, "rev-parse", "--abbrev-ref", "@{u}").returncode != 0:

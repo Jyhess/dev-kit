@@ -48,7 +48,6 @@ import repository  # noqa: E402
 
 LIST_NAME = ".private-words"
 SHARED_NAME = "private-words"
-ZERO_SHA = re.compile(r"^0+$")
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)")
 GITHUB_URL = re.compile(r"github\.com[:/]", re.IGNORECASE)
 NOT_PUBLIC = {"PRIVATE", "INTERNAL"}
@@ -102,14 +101,8 @@ def read_words(path: Path) -> list[str]:
 
 def pushed_ranges(lines: list[str]) -> list[list[str]]:
     """`git rev-list` arguments of each pushed ref of the pre-push stdin lines."""
-    ranges = []
-    for line in lines:
-        parts = line.split()
-        if len(parts) != 4 or ZERO_SHA.match(parts[1]):
-            continue
-        local, remote = parts[1], parts[3]
-        ranges.append([local, "--not", "--remotes"] if ZERO_SHA.match(remote) else [f"{remote}..{local}"])
-    return ranges
+    return [[ref.local_sha, "--not", "--remotes"] if ref.remote_sha is None else [f"{ref.remote_sha}..{ref.local_sha}"]
+            for ref in repository.pushed_refs(lines)]
 
 
 def commits(repo: Path, ranges: list[list[str]]) -> list[str]:
