@@ -62,6 +62,27 @@ def pushed_refs(lines: list[str]) -> list[PushedRef]:
     return refs
 
 
+def blobs(folder: Path, specs: list[str], timeout: float = TIMEOUT_S) -> dict[str, str | None]:
+    """Text of each `<commit>:<path>` in one git call; None for a missing one. Raises like `run`."""
+    if not specs:
+        return {}
+    out = subprocess.run(["git", "-C", str(folder), "cat-file", "--batch"],
+                         input="".join(f"{spec}\n" for spec in specs).encode("utf-8"), capture_output=True,
+                         timeout=timeout, check=True, env=dict(os.environ, GIT_TERMINAL_PROMPT="0")).stdout
+    texts, at = {}, 0
+    for spec in specs:
+        end = out.index(b"\n", at)
+        header = out[at:end].split()
+        at = end + 1
+        if len(header) == 3 and header[1] == b"blob":
+            size = int(header[2])
+            texts[spec] = out[at:at + size].decode("utf-8", errors="replace")
+            at += size + 1
+        else:
+            texts[spec] = None
+    return texts
+
+
 def main_clone(folder: Path) -> Path | None:
     """Working tree of the main clone of the repository holding `folder`; None outside a repository."""
     common = output(folder, "rev-parse", "--path-format=absolute", "--git-common-dir", timeout=MAIN_CLONE_TIMEOUT_S)
