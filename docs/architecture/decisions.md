@@ -18,3 +18,4 @@ One line per decision: date, choice, reason.
 - 2026-12-01 `periodic_review.py` reads PR sections with `sections` and `COMMENT` of the template's `pr_description.py`, and imports the section name `CANDIDATES` from it — one parser and one name for the PR description.
 - 2026-12-01 The `gh` calls of `ticket_measures.py` and `periodic_review.py` go through `plugins/core/scripts/github_api.py` (timeout, no stdin) — one GitHub client, like the Linear one.
 - 2026-12-01 A decision comment line that looks like a decision but does not parse fails `periodic_review.py check` before the tag — a deferred decision must not vanish quietly.
+- 2026-12-01 The decision log merges with git's `union` driver rather than one file per decision — every task appends to it, and one file per decision costs the reviewer a folder to read; GitHub still shows the conflict, which the rebase on the default branch resolves.
