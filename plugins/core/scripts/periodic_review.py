@@ -33,11 +33,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "templates" / "github-scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import github_api  # noqa: E402
+import decision_log  # noqa: E402
 import repository  # noqa: E402
 from pr_description import CANDIDATES, COMMENT, sections  # noqa: E402
 
 TAG_PREFIX = "review/"
-DECISIONS = "docs/architecture/decisions.md"
 CONTESTED = "— contested:"
 PR_LIMIT = 1000  # merged pull requests read when the period is the whole history
 DECISION_LINE = re.compile(r"^- (keep|undo \S+|ticket \S+|drop: [^|]+|defer) \| "
@@ -68,11 +68,7 @@ def added_decisions(repo: Path, tag: str | None, path: str) -> list[dict]:
     """The decision lines at HEAD that the tag's commit did not have (all without tag), contested first; a line
     whose `contested` part was removed is not added."""
     def lines(ref: str) -> list[str]:
-        try:
-            text = repository.run(repo, "show", f"{ref}:{path}", check=True).stdout
-        except subprocess.CalledProcessError:
-            return []
-        return [line[2:].strip() for line in text.splitlines() if line.startswith("- ")]
+        return [line[len(decision_log.DECISION_PREFIX):].strip() for line in decision_log.decision_lines_at(repo, ref, path)]
     def choice(line: str) -> str:  # a contested line settled by a review is not a new decision
         return line.split(CONTESTED)[0].strip()
     before = {choice(line) for line in lines(tag)} if tag else set()
@@ -124,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     col = sub.add_parser("collect", help="the period and what was added in it, as JSON")
     col.add_argument("--repo", type=Path, default=Path.cwd())
-    col.add_argument("--decisions", default=DECISIONS, help="the decision log, relative to the repository")
+    col.add_argument("--decisions", default=decision_log.LOG, help="the decision log, relative to the repository")
     sub.add_parser("deferred", help="the deferred decisions of a decision comment read on stdin, as JSON")
     sub.add_parser("check", help="fail on a line of the decision comment read on stdin that breaks the format")
     args = parser.parse_args(argv)

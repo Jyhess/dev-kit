@@ -66,6 +66,7 @@ MARKETPLACE = "jyhess"
 sys.path.insert(0, str(PLUGIN.parent / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
 import local_config  # noqa: E402
+import decision_log  # noqa: E402
 import repository  # noqa: E402
 import init_architecture  # noqa: E402
 from init_files import (TEMPLATES, Change, copy_state, copy_templates, plan_copy, read_json, render,  # noqa: E402
@@ -106,7 +107,7 @@ LANGUAGE_NAMES = {"fr": "French", "en": "English"}
 LAUNCH_LABEL = "Launch ("
 # What the core agent architecture-reviewer reads besides the architecture file: its review questions and the decision log.
 ARCHITECTURE_DOCUMENT = "docs/architecture.md"
-DECISION_LOG = "docs/architecture/decisions.md"
+DECISION_LOG = decision_log.LOG
 REVIEW_QUESTIONS = "## Review questions"
 INSTRUCTIONS = {
     "wiki_line": "\n- The wiki is in {wiki}.",
