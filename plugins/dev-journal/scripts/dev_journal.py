@@ -228,11 +228,11 @@ def day_file(journal, day, machine):
 
 
 def day_files(journal):
-    """Yield (day, machine, path) for every day file of the journal, in path order."""
-    for path in sorted((Path(journal) / "journal").rglob("*.md")):
-        m = DAY_FILE.match(path.name)
-        if m:
-            yield m.group(1), m.group(2), path
+    """(day, machine, path) for every day file of the journal clone, in path order; ValueError for another folder."""
+    entries = Path(journal) / "journal"
+    if not entries.is_dir():
+        raise ValueError(f"{journal} is not the journal clone: it has no journal/ folder")
+    return [(m.group(1), m.group(2), path) for path in sorted(entries.rglob("*.md")) if (m := DAY_FILE.match(path.name))]
 
 
 def parse_entries(path):

@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
 
+
 def entries(journal: Path):
     """Yield (day, machine, hour, fields, text) for every entry of the journal."""
     for day, machine, path in dev_journal.day_files(journal):
@@ -55,13 +56,17 @@ def time_for(journal: Path, project: str, since: datetime.date, until: datetime.
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("journal", type=Path, help="the journal repository, or its journal/ folder")
+    parser.add_argument("journal", type=Path, nargs="?", help="the journal clone (default: dev-journal beside dev-kit)")
     parser.add_argument("project", help="the project name used in the journal entries")
     parser.add_argument("--since", type=datetime.date.fromisoformat, required=True, help="first day, YYYY-MM-DD")
     parser.add_argument("--until", type=datetime.date.fromisoformat, default=datetime.date.today(),
                         help="last day, YYYY-MM-DD (default: today)")
     args = parser.parse_args()
-    print(json.dumps(time_for(args.journal, args.project, args.since, args.until), indent=2, ensure_ascii=False))
+    try:
+        hours = time_for(args.journal or dev_journal.journal_folder(), args.project, args.since, args.until)
+    except ValueError as exc:
+        sys.exit(str(exc))
+    print(json.dumps(hours, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
