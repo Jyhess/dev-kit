@@ -36,7 +36,7 @@ Run by `core:periodic-review`: no author answers, so no dialogue and no decision
 4. **One type carrying an arrow**: does a dependency between components exist only for one type or one constant? Then that type belongs elsewhere (a shared component) and the arrow goes.
 5. **Size**: does a file, a type or a component pass the project's limits (its measures, its architecture rules), or grow by more than half of its size, or hold more than one reason to change?
 6. **Anticipated impacts**: what will the next likely change of this feature touch? A change that will need edits in several components, or a new switch on a type, says the split is wrong.
-7. **Shortcuts**: does the subject hold a shortcut, or a comment, TODO or Markdown file excusing one, as the shared rules define them (`~/.dev-kit/rules/shared-rules.md`, "Known limitations")? Each is "to fix", unless the author shows in the dialogue that the clean version is beyond the clean-up share: it is then a known limitation, written where it applies. Weakened tests and swallowed errors are not asked here.
+7. **Shortcuts**: does the subject hold a shortcut, or a comment, TODO or Markdown file excusing one, as the shared rules define them (`~/.dev-kit/rules/shared-rules.md`, "Known limitations")? Each is "to fix", unless the author shows in the dialogue that the clean version is beyond the clean-up share: it is then a known limitation, written where it applies. A deliberately incomplete check (a case left untested, a verification skipped) is a shortcut too: "to fix" unless its clean version needs a restructure beyond the clean-up share; when you propose a known limitation, say what its clean version costs. Weakened tests and swallowed errors are not asked here.
 
 ## Output
 
