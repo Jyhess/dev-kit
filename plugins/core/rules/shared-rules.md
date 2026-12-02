@@ -26,8 +26,9 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 
 ## Provisional values
 
-- A value the task does not give (threshold, duration, limit…) gets a provisional one in a named constant or config entry.
+- A value the task does not give, with an effect the user sees in the product or its cost (threshold, duration, limit, count, price, text shown), gets a provisional one in a named constant or config entry; e.g. the delay before an unsaved draft is discarded.
 - List them under "Values to validate" in the draft PR, with the label `to acknowledge`, then ask the user about each: confirm, change, or defer. Confirmed or changed values go into the ticket and the code, and leave the list; a deferred one gets a ticket and stays listed; with none left, drop the label.
+- A technical value, forced by a library, protocol or format or already fixed by the repository, is a named constant the agent chooses, never asked about nor listed; e.g. a seed range of `range(2**31)` because the engines take an int32. It is an architecture decision only when a later agent could choose it again.
 
 ## Known limitations
 
