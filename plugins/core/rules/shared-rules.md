@@ -34,6 +34,7 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 
 - The current ticket's cost never justifies a shortcut (hack, workaround, special case, value hard-coded in place of its computation): do the clean version, preparing the code first if needed; a comment, a Markdown file or a TODO never excuses a shortcut.
 - A shortcut stays only when the clean version needs a restructure beyond the clean-up share: it is then a known limitation, with what the clean version needs.
+- A known limitation states what its clean version costs and why that exceeds the clean-up share; otherwise the clean version is done in the ticket. A check that needs an optional dependency (group, extra) is a test skipped where the dependency is missing, never a known limitation.
 - A known limitation, or anything else deliberately left incomplete, is written where it applies (README, doc, comment, or a TODO, the only line that may cite a ticket, removed when that ticket is resolved) and listed at the end of the task and in the PR; their tickets are created with the user's agreement.
 
 ## Architecture review
