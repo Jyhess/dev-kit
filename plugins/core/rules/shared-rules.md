@@ -9,13 +9,13 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 - A single question with choices goes in the agent's interactive question tool (`AskUserQuestion`); several at once, or one with more than four options, in the form of the core skill `ask` (`show_widget`), its fallbacks when that tool is missing; an open question needing a long written answer stays in text.
 - A warning or notice of a skill: a quote block whose first line is the emoji and a bold title (`> ⚠️ **Warning: budget exceeded**`), then the detail.
 - An error or warning from a tool (command, hook, test, script): a heading `### 🛑 FAILURE: <tool>` or `### ⚠️ WARNING: <tool>` (non-blocking), then its raw output in a fenced code block.
-- No GitHub alert blocks (`> [!WARNING]`): the desktop app shows them as plain text.
+- No GitHub alert blocks (`> [!WARNING]`): the desktop app shows them raw.
 - Every ticket, issue, pull request, card, email or calendar event mentioned to the user is a Markdown link to its URL, everywhere (answers, question forms, reports, sub-sessions): `[KAT-290 title](url)`, `[#<n> title](url)`, `[card title](url)`. The URL comes from the item's tool (`url`, Trello `shortUrl`, calendar `htmlLink`, Gmail `https://mail.google.com/mail/u/0/#all/<threadId>`); unknown, read it with that tool before mentioning the item. The Writing rule below still keeps ticket references out of files.
 
 ## Writing
 
 - Write what is needed to act, nothing else: no history (git keeps it), no paraphrase of the code, no copy of a ticket and no ticket reference (`#<n>`, `ABC-<n>`, an issue URL; the commit or PR links the ticket); a decision is its choice and its reason in one line.
-- An architecture document holds the components' responsibilities, the rules and their reasons; the flows go to design documents, and a class is named only where a rule applies to it.
+- An architecture document holds each component's role in one generic sentence, changed only with it, and the rules between components and why; it names components, categories and architecture checks, never a type, port, constant or functional test. Flows and type-level rules: design docs.
 - A code comment gives only what the code cannot show (an external constraint, a non-obvious reason): never what the code does, its history, or why it is not done better.
 - A Markdown file is created only when the user asks for it or a project rule requires it; a task's notes go in its PR.
 
