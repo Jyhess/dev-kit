@@ -24,7 +24,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from linear_api import KEY_HELP, LinearError, api_key, client
+from linear_api import LinearError, run
 
 PAGE = 250
 
@@ -125,16 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if len(args.issues) < 2:
         parser.error("give at least two issues")
-    key = api_key()
-    if not key:
-        print(KEY_HELP, file=sys.stderr)
-        return 2
-    try:
-        reorder(client(key), args.issues, args.dry_run)
-    except LinearError as error:
-        print(error, file=sys.stderr)
-        return 1
-    return 0
+    return run(lambda post: reorder(post, args.issues, args.dry_run))
 
 
 if __name__ == "__main__":
