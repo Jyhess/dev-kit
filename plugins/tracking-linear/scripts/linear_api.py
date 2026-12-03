@@ -84,6 +84,17 @@ def run(action) -> int:
     return 0
 
 
+def team_nodes(post, query: str, team: str, connection: str) -> list[dict]:
+    """Every node of `team { <connection>(after: $after) }`, page after page; `query` takes `$team` and `$after`."""
+    nodes, after = [], None
+    while True:
+        page = post(query, {"team": team, "after": after})["team"][connection]
+        nodes += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return nodes
+        after = page["pageInfo"]["endCursor"]
+
+
 ISSUE_FIELDS = "identifier createdAt description labels { nodes { name } }"
 
 # A filter rather than `issue(id:)`, which fails on an identifier Linear does not know.

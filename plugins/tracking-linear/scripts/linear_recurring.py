@@ -27,7 +27,7 @@ import datetime
 import json
 import sys
 
-from linear_api import LinearError, run
+from linear_api import LinearError, run, team_nodes
 
 PAGE = 100
 RECURRING = "recurringIssue"
@@ -58,16 +58,6 @@ UPDATE = """mutation($id: String!, $input: TemplateUpdateInput!) {
 }"""
 
 
-def _pages(post, query: str, team: str, connection: str) -> list[dict]:
-    nodes, after = [], None
-    while True:
-        page = post(query, {"team": team, "after": after})["team"][connection]
-        nodes += page["nodes"]
-        if not page["pageInfo"]["hasNextPage"]:
-            return nodes
-        after = page["pageInfo"]["endCursor"]
-
-
 def _data(template: dict) -> dict:
     """The template's `templateData` as a dict, checked to hold a `projectId`."""
     data = template["templateData"]
@@ -95,12 +85,12 @@ def update_template(post, template: dict, data: dict) -> dict:
 def recurring(post, team: str) -> list[dict]:
     """The team's recurring issues as {id, name, data}, `data` being the parsed `templateData`."""
     return [{"id": t["id"], "name": t["name"], "data": _data(t)}
-            for t in _pages(post, TEMPLATES, team, "templates") if t["type"] == RECURRING]
+            for t in team_nodes(post, TEMPLATES, team, "templates") if t["type"] == RECURRING]
 
 
 def projects(post, team: str) -> dict[str, str]:
     """The team's projects, id -> name."""
-    return {p["id"]: p["name"] for p in _pages(post, PROJECTS, team, "projects")}
+    return {p["id"]: p["name"] for p in team_nodes(post, PROJECTS, team, "projects")}
 
 
 def project_id(names: dict[str, str], wanted: str) -> str:

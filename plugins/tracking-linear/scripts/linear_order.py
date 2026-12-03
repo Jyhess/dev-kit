@@ -24,7 +24,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from linear_api import LinearError, run
+from linear_api import LinearError, run, team_nodes
 
 PAGE = 250
 
@@ -61,16 +61,6 @@ def fetch_issue(post, identifier: str) -> dict:
     return issue
 
 
-def fetch_team_issues(post, team_id: str) -> list[dict]:
-    issues, after = [], None
-    while True:
-        page = post(TEAM_ISSUES, {"team": team_id, "after": after})["team"]["issues"]
-        issues += page["nodes"]
-        if not page["pageInfo"]["hasNextPage"]:
-            return issues
-        after = page["pageInfo"]["endCursor"]
-
-
 def plan(moved: list[dict], others: list[dict], field: str) -> list[float]:
     """New values of the field for the moved issues: the first keeps its value,
     the others are spread between it and the next of the other issues."""
@@ -92,7 +82,7 @@ def reorder(post, identifiers: list[str], dry_run: bool = False, out=sys.stdout)
     if len(teams) > 1:
         raise LinearError("the issues belong to several teams")
     ids = {m["id"] for m in moved}
-    others = [i for i in fetch_team_issues(post, teams.pop()) if i["id"] not in ids]
+    others = [i for i in team_nodes(post, TEAM_ISSUES, teams.pop(), "issues") if i["id"] not in ids]
     planned = {field: plan(moved, others, field) for field in FIELDS}
     stored = {field: [] for field in FIELDS}
     for n, issue in enumerate(moved):
