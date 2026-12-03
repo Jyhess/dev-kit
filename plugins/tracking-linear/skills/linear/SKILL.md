@@ -1,6 +1,6 @@
 ---
 name: linear
-description: Track a project in Linear with the Linear MCP tools — implement a ticket up to the PR, split a step or a feature into tickets, create a task, validation or decision, report a documentation change into Linear, prepare a step review or a decision point. Use for any Linear ticket identifier (ABC-…) or any request to create, split, order, estimate or review tickets of a project tracked in Linear.
+description: Track a project in Linear with the Linear MCP tools — implement a ticket up to the PR, split a step or a feature into tickets, create a task, validation or decision, report a documentation change into Linear, prepare a step review or a decision point, move recurring tickets. Use for any Linear ticket identifier (ABC-…) or any request to create, split, order, estimate or review tickets of a project tracked in Linear.
 ---
 
 # Tracking in Linear
@@ -25,7 +25,7 @@ Git, pull request, provisional values and known limitations rules: the project's
 - **Small results**: do not fetch again the ticket `save_issue` returns; give `get_issue` and `list_issues` only the `fields` the step needs (`title`, `status`, `estimate`…).
 - **States**: Backlog → Todo → In Progress → To review → Done, plus Canceled. With the GitHub integration, opening the PR moves the ticket to To review and merging it to Done.
 - **Bugs**: found while reviewing a PR, fixed in that PR; after the merge, a Bug ticket in the current step's milestone, related to the original ticket.
-- **Linear failing**: when the Linear MCP or `linear_order.py` fails, read https://linearstatus.com/ and report its incident (component, status, since), or that it shows none, with the error.
+- **Linear failing**: when the Linear MCP or a script of this plugin fails, read https://linearstatus.com/ and report its incident (component, status, since), or that it shows none, with the error.
 - **Time**: tickets carry no time: the work journal records it; velocity is in points.
 
 ## Implement a ticket
@@ -73,6 +73,7 @@ Then list the Linear changes.
 3. Compute: start points (milestone description), points planned now (sum of the estimates, Canceled and Review excluded), points done, journal hours, hours per point. Planned above 1.5 times the start points: say so; above 2 times: remind the user to shrink the scope or change the roadmap. No start points: ask the user.
 4. Prefill the Time section of the Review and the Data section of a Decision. Leave the other sections to the user, proposing elements from the tickets' comments.
 5. If the decision changes the calendar or the scope, propose the documentation updates.
+6. A decision point closing a project: [move its recurring tickets](#move-the-recurring-tickets) to the next one.
 
 ## Order the tickets
 
@@ -83,6 +84,10 @@ python3 "<dev-kit>/plugins/tracking-linear/scripts/linear_order.py" reorder <ID>
 ```
 
 It puts the tickets in this order at the first one's place; the team's other tickets do not move. It sets both manual orders Linear keeps; `--dry-run` changes nothing. It reads the user's personal key from `LINEAR_API_KEY`; without it, it prints where to create and set it: relay that to the user, and never ask for the key nor write it in a file or a command. Tell the user which tickets moved.
+
+## Move the recurring tickets
+
+The MCP cannot see them. `python3 "<dev-kit>/plugins/tracking-linear/scripts/linear_recurring.py"` `list --team <KEY>` gives each one's project and cadence; `move --team <KEY> (--from <project> | --name <ticket>) --to <project> [--dry-run]` sets the project of its next tickets. Dry-run first and show what moves; key as for `linear_order.py`. A `templateData` refusal: Linear changed this undocumented format; report it.
 
 ## Time from the work journal
 
