@@ -70,6 +70,31 @@ def client(key: str):
     return post
 
 
+def run(action) -> int:
+    """A script's exit code after calling `action` with a client: 2 without key (with the help), 1 on a Linear error."""
+    key = api_key()
+    if not key:
+        print(KEY_HELP, file=sys.stderr)
+        return 2
+    try:
+        action(client(key))
+    except LinearError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+def team_nodes(post, query: str, team: str, connection: str) -> list[dict]:
+    """Every node of `team { <connection>(after: $after) }`, page after page; `query` takes `$team` and `$after`."""
+    nodes, after = [], None
+    while True:
+        page = post(query, {"team": team, "after": after})["team"][connection]
+        nodes += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return nodes
+        after = page["pageInfo"]["endCursor"]
+
+
 ISSUE_FIELDS = "identifier createdAt description labels { nodes { name } }"
 
 # A filter rather than `issue(id:)`, which fails on an identifier Linear does not know.

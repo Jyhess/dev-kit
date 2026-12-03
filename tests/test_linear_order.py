@@ -9,6 +9,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins" / "tracking-linear" / "scripts"))
+import linear_api  # noqa: E402
 import linear_order  # noqa: E402
 
 
@@ -144,7 +145,7 @@ class ReorderTest(unittest.TestCase):
 class MainTest(unittest.TestCase):
     def test_missing_key_explains_how_to_set_it(self):
         err = io.StringIO()
-        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(linear_order, "api_key", return_value=None), \
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(linear_api, "api_key", return_value=None), \
                 mock.patch("sys.stderr", err):
             self.assertEqual(linear_order.main(["reorder", "ABC-1", "ABC-2"]), 2)
         for expected in ("linear.app/settings/account/security", "PowerShell", "zsh", "LINEAR_API_KEY"):
@@ -154,8 +155,8 @@ class MainTest(unittest.TestCase):
         def post(query, variables):
             raise linear_order.LinearError("Linear API: Authentication required")
         err = io.StringIO()
-        with mock.patch.object(linear_order, "api_key", return_value="k"), \
-                mock.patch.object(linear_order, "client", return_value=post), mock.patch("sys.stderr", err):
+        with mock.patch.object(linear_api, "api_key", return_value="k"), \
+                mock.patch.object(linear_api, "client", return_value=post), mock.patch("sys.stderr", err):
             self.assertEqual(linear_order.main(["reorder", "ABC-1", "ABC-2"]), 1)
         self.assertIn("Authentication required", err.getvalue())
 
