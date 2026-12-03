@@ -1,6 +1,6 @@
 ---
 name: linear
-description: Track a project in Linear with the Linear MCP tools — implement a ticket up to the PR, split a step or a feature into tickets, create a task, validation or decision, report a documentation change into Linear, prepare a step review or a decision point, move recurring tickets. Use for any Linear ticket identifier (ABC-…) or any request to create, split, order, estimate or review tickets of a project tracked in Linear.
+description: Track a project in Linear with the Linear MCP tools — implement a ticket up to the PR, split a step or a feature into tickets, create a task, validation or decision, report a documentation change into Linear, prepare a step review or a decision point, create or move recurring tickets. Use for any Linear ticket identifier (ABC-…) or any request to create, split, order, estimate or review tickets of a project tracked in Linear.
 ---
 
 # Tracking in Linear
@@ -56,7 +56,7 @@ Git, pull request, provisional values and known limitations rules: the project's
 
 1. Find the project and milestone concerned (admin work and decision points may have their own).
 2. Write the ticket with its type's template. For a Decision, copy the decision point's criteria from the documentation and set its date as `dueDate`.
-3. Estimate it, and create it once its content is agreed; mark it ready if it meets the Definition of Ready.
+3. Estimate it, and create it once its content is agreed; mark it ready if it meets the Definition of Ready. A ticket to repeat: [recurring](#recurring-tickets).
 
 ## Report a documentation change into Linear
 
@@ -73,7 +73,7 @@ Then list the Linear changes.
 3. Compute: start points (milestone description), points planned now (sum of the estimates, Canceled and Review excluded), points done, journal hours, hours per point. Planned above 1.5 times the start points: say so; above 2 times: remind the user to shrink the scope or change the roadmap. No start points: ask the user.
 4. Prefill the Time section of the Review and the Data section of a Decision. Leave the other sections to the user, proposing elements from the tickets' comments.
 5. If the decision changes the calendar or the scope, propose the documentation updates.
-6. A decision point closing a project: [move its recurring tickets](#move-the-recurring-tickets) to the next one.
+6. A decision point closing a project: [move its recurring tickets](#recurring-tickets) to the next one.
 
 ## Order the tickets
 
@@ -85,9 +85,15 @@ python3 "<dev-kit>/plugins/tracking-linear/scripts/linear_order.py" reorder <ID>
 
 It puts the tickets in this order at the first one's place; the team's other tickets do not move. It sets both manual orders Linear keeps; `--dry-run` changes nothing. It reads the user's personal key from `LINEAR_API_KEY`; without it, it prints where to create and set it: relay that to the user, and never ask for the key nor write it in a file or a command. Tell the user which tickets moved.
 
-## Move the recurring tickets
+## Recurring tickets
 
-The MCP cannot see them. `python3 "<dev-kit>/plugins/tracking-linear/scripts/linear_recurring.py"` `list --team <KEY>` gives each one's project and cadence; `move --team <KEY> (--from <project> | --name <ticket>) --to <project> [--dry-run]` sets the project of its next tickets. Dry-run first and show what moves; key as for `linear_order.py`. A `templateData` refusal: Linear changed this undocumented format; report it.
+The MCP cannot see them; never send the user to Linear's interface. Run `python3 "<dev-kit>/plugins/tracking-linear/scripts/linear_recurring.py"`, key as for `linear_order.py`:
+
+- `list --team <KEY>`: projects and cadences.
+- `create --team <KEY> --title <t> --project <p> --start <YYYY-MM-DD> [--every <weeks>] [--description-from <ID> | --description-file <md>] [--label <name>]... [--estimate <n>]`: description from the templates or a ticket. Its dry run says the first ticket comes at once; relay any label Linear dropped.
+- `move --team <KEY> (--from <p> | --name <t>) --to <p>`: the project of the next tickets.
+
+Run `create` and `move` with `--dry-run` first and wait for the user's go. A `templateData` refusal: Linear changed this undocumented format; report it.
 
 ## Time from the work journal
 

@@ -1,8 +1,10 @@
 """Tests of plugins/tracking-linear/scripts/linear_recurring.py against a fake Linear API."""
 
+import datetime
 import io
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -179,6 +181,143 @@ class MoveTest(unittest.TestCase):
             self.assertEqual(api.updates, [])
 
 
+LABELS = [{"id": "l-admin", "name": "Admin", "isGroup": False, "team": None, "parent": None},
+          {"id": "l-promo", "name": "Promotion", "isGroup": False, "team": {"key": "ABC"}, "parent": {"name": "Area"}},
+          {"id": "l-other", "name": "Promotion", "isGroup": False, "team": {"key": "XYZ"}, "parent": None},
+          {"id": "l-bilan", "name": "Bilan", "isGroup": False, "team": None, "parent": {"name": "Type"}},
+          {"id": "l-bilan2", "name": "Bilan", "isGroup": False, "team": None, "parent": {"name": "Area"}},
+          {"id": "l-type", "name": "Type", "isGroup": True, "team": None, "parent": None}]
+STATES = [{"id": "s-backlog", "name": "Backlog", "type": "backlog", "position": 0},
+          {"id": "s-later", "name": "Later", "type": "unstarted", "position": 2},
+          {"id": "s-todo", "name": "Todo", "type": "unstarted", "position": 1}]
+NOW = datetime.datetime(2026, 12, 3, 12, tzinfo=datetime.timezone.utc)
+
+
+class FakeLinearCreating(FakeLinear):
+    """Also creates recurring issues and their first ticket, like Linear, dropping the labels in `drop`;
+    the first ticket shows up after `late` searches."""
+
+    def __init__(self, templates=None, drop=(), late=0):
+        super().__init__(templates or {"Week report": recurring("p1")}, page=10)
+        self.drop, self.late = set(drop), late
+        self.created, self.issues = [], []
+        self.descriptions = {("ABC", 12): "## Goal\nReview the week."}
+
+    def __call__(self, query, variables):
+        if query == linear_recurring.TEAM:
+            return {"team": {"id": "team-abc", "states": {"nodes": STATES}}}
+        if query == linear_recurring.LABELS:
+            return {"issueLabels": {"nodes": [label for label in LABELS
+                                              if label["name"].casefold() == variables["name"].casefold()]}}
+        if query == linear_recurring.ISSUE:
+            key = (variables["team"], int(variables["number"]))
+            return {"issues": {"nodes": [{"description": self.descriptions[key]}] if key in self.descriptions else []}}
+        if query == linear_recurring.CREATE:
+            data = variables["input"]["templateData"]
+            self.created.append(variables["input"])
+            template_id = f"id-{variables['input']['name']}"
+            self.issues.append({"identifier": "ABC-99", "url": "https://linear.app/x/issue/ABC-99", "title": data["title"],
+                                "dueDate": data["schedule"]["startAt"], "estimate": data.get("estimate"),
+                                "state": {"id": data["stateId"]}, "project": {"id": data["projectId"]},
+                                "labels": {"nodes": [{"id": i} for i in data["labelIds"] if i not in self.drop]},
+                                "recurringIssueTemplate": {"id": template_id}})
+            self.issues.append({**self.issues[-1], "identifier": "ABC-98", "recurringIssueTemplate": None})
+            self.issues.reverse()
+            return {"templateCreate": {"success": self.success, "template": {"id": template_id}}}
+        if query == linear_recurring.OCCURRENCES:
+            self.since = variables["since"]
+            if self.late:
+                self.late -= 1
+                return {"issues": {"nodes": []}}
+            return {"issues": {"nodes": [i for i in self.issues if i["title"] == variables["title"]]}}
+        return super().__call__(query, variables)
+
+
+class CreateTest(unittest.TestCase):
+    def create(self, api, **kwargs):
+        out, waits = io.StringIO(), []
+        arguments = {"team": "ABC", "title": "Weekly review", "project": "admin", "start": "2026-12-07", **kwargs}
+        identifier = linear_recurring.create(api, out=out, now=NOW, sleep=waits.append, **arguments)
+        return identifier, out.getvalue(), waits
+
+    def test_template_data_sent(self):
+        api = FakeLinearCreating()
+        identifier, _, _ = self.create(api, every=2, labels=["admin", "Promotion"], estimate=3, description="Do it")
+        self.assertEqual(identifier, "ABC-99")
+        self.assertEqual(api.created, [{"type": "recurringIssue", "teamId": "team-abc", "name": "Weekly review",
+                                        "templateData": {
+            "title": "Weekly review", "description": "Do it", "priority": 0, "labelIds": ["l-admin", "l-promo"],
+            "stateId": "s-todo", "projectId": "p3", "teamId": "team-abc", "estimate": 3,
+            "schedule": {"startAt": "2026-12-07", "type": "weeks", "interval": 2}}}])
+        self.assertEqual(api.since, NOW.isoformat())
+
+    def test_without_estimate_nor_labels(self):
+        api = FakeLinearCreating()
+        self.create(api)
+        data = api.created[0]["templateData"]
+        self.assertNotIn("estimate", data)
+        self.assertEqual((data["labelIds"], data["description"]), ([], ""))
+
+    def test_first_ticket_announced_then_reported(self):
+        _, out, _ = self.create(FakeLinearCreating(), labels=["Admin"], estimate=1)
+        self.assertEqual(out.splitlines(), [
+            "Weekly review | Admin | every week on Monday | labels: Admin | estimate: 1 | description: 0 characters",
+            "Linear creates its first ticket at once, due 2026-12-07",
+            "created: ABC-99 https://linear.app/x/issue/ABC-99"])
+
+    def test_dry_run_creates_nothing(self):
+        api = FakeLinearCreating()
+        identifier, out, _ = self.create(api, dry_run=True)
+        self.assertEqual((identifier, api.created), (None, []))
+        self.assertIn("Linear creates its first ticket at once, due 2026-12-07", out)
+        self.assertTrue(out.endswith("dry run: nothing created in Linear\n"))
+
+    def test_dropped_label_is_reported(self):
+        api = FakeLinearCreating(drop={"l-promo"})
+        with self.assertRaisesRegex(linear_recurring.LinearError, "ABC-99: Linear did not keep label Promotion;"):
+            self.create(api, labels=["Admin", "Promotion"])
+
+    def test_first_ticket_found_after_a_wait(self):
+        _, _, waits = self.create(FakeLinearCreating(late=2))
+        self.assertEqual(waits, [linear_recurring.OCCURRENCE_WAIT] * 2)
+
+    def test_first_ticket_never_found(self):
+        api = FakeLinearCreating(late=linear_recurring.OCCURRENCE_TRIES)
+        with self.assertRaisesRegex(linear_recurring.LinearError, "first ticket was not found"):
+            self.create(api)
+
+    def test_refused_creation_is_reported(self):
+        api = FakeLinearCreating()
+        api.success = False
+        with self.assertRaisesRegex(linear_recurring.LinearError, "Weekly review: creation refused"):
+            self.create(api)
+
+    def test_errors_create_nothing(self):
+        for kwargs, message in (({"title": "week REPORT"}, "a recurring issue named 'Week report' already exists"),
+                                ({"project": "Nowhere"}, "no project is named 'Nowhere'"),
+                                ({"labels": ["Nothing"]}, "no label is named 'Nothing' in team ABC"),
+                                ({"labels": ["Type"]}, "no label is named 'Type'"),
+                                ({"labels": ["Bilan"]}, r"several labels are named 'Bilan' in team ABC \(groups: Area, Type\)"),
+                                ({"start": "07/12/2026"}, "is not a date YYYY-MM-DD"),
+                                ({"every": 0}, "at least 1 week")):
+            api = FakeLinearCreating()
+            with self.subTest(kwargs), self.assertRaisesRegex(linear_recurring.LinearError, message):
+                self.create(api, **kwargs)
+            self.assertEqual(api.created, [])
+
+    def test_team_without_unstarted_state(self):
+        with mock.patch.object(sys.modules[__name__], "STATES", STATES[:1]), \
+                self.assertRaisesRegex(linear_recurring.LinearError, "team ABC has no unstarted state"):
+            self.create(FakeLinearCreating())
+
+    def test_description_of_a_ticket(self):
+        api = FakeLinearCreating()
+        self.assertEqual(linear_recurring.issue_description(api, "abc-12"), "## Goal\nReview the week.")
+        for identifier, message in (("ABC-13", "no ticket ABC-13"), ("review", "not a ticket identifier")):
+            with self.subTest(identifier), self.assertRaisesRegex(linear_recurring.LinearError, message):
+                linear_recurring.issue_description(api, identifier)
+
+
 class MainTest(unittest.TestCase):
     def run_main(self, argv, api=None, key="k"):
         out, err = io.StringIO(), io.StringIO()
@@ -191,6 +330,35 @@ class MainTest(unittest.TestCase):
         api = a_team()
         code, _, _ = self.run_main(["move", "--team", "ABC", "--from", "Admin", "--to", "p1"], api)
         self.assertEqual((code, api.project("Accounts")), (0, "p1"))
+
+    def test_create_from_the_command_line(self):
+        api = FakeLinearCreating()
+        code, out, _ = self.run_main(["create", "--team", "ABC", "--title", "Weekly review", "--project", "Admin",
+                                      "--start", "2026-12-07", "--description-from", "ABC-12", "--label", "Admin",
+                                      "--label", "Promotion", "--estimate", "1", "--every", "2"], api)
+        self.assertEqual(code, 0)
+        self.assertIn("created: ABC-99", out)
+        data = api.created[0]["templateData"]
+        self.assertEqual((data["description"], data["labelIds"], data["estimate"], data["schedule"]["interval"]),
+                         ("## Goal\nReview the week.", ["l-admin", "l-promo"], 1, 2))
+
+    def test_create_with_a_description_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "review.md"
+            path.write_text("Révision *hebdo*", encoding="utf-8")
+            api = FakeLinearCreating()
+            arguments = ["create", "--team", "ABC", "--title", "Weekly review", "--project", "Admin",
+                         "--start", "2026-12-07", "--description-file"]
+            code, _, _ = self.run_main(arguments + [str(path)], api)
+            self.assertEqual((code, api.created[0]["templateData"]["description"]), (0, "Révision *hebdo*"))
+            code, _, err = self.run_main(arguments + [str(path.with_name("missing.md"))], FakeLinearCreating())
+            self.assertEqual(code, 1)
+            self.assertIn("missing.md", err)
+
+    def test_description_sources_are_exclusive(self):
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()):
+            linear_recurring.main(["create", "--team", "ABC", "--title", "t", "--project", "p", "--start", "2026-12-07",
+                                   "--description-from", "ABC-1", "--description-file", "a.md"])
 
     def test_from_and_name_are_exclusive(self):
         with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()):
