@@ -1,4 +1,5 @@
-"""Tests of plugins/core/scripts/decision_log_check.py: the restored-lines rule on plain data, the check on a rebase."""
+"""Tests of plugins/core/scripts/decision_log_check.py: the restored-lines and line-length rules on plain data, the
+check on a rebase."""
 
 import contextlib
 import io
@@ -52,6 +53,24 @@ class RestoredTest(unittest.TestCase):
 
     def test_other_lines_are_not_decisions(self):
         self.assertEqual([A, "- b"], decision_log.decision_lines("# Decisions\n\nOne line per decision.\n- a\n- b  \n"))
+
+
+LONG = "- " + "x" * decision_log_check.MAX_LINE
+
+
+class TooLongTest(unittest.TestCase):
+    def test_an_added_line_over_the_limit_is_too_long(self):
+        self.assertEqual([LONG], decision_log_check.too_long(Version("t", "base", [A], [A, LONG])))
+
+    def test_a_line_at_the_limit_passes(self):
+        line = LONG[:decision_log_check.MAX_LINE]
+        self.assertEqual([], decision_log_check.too_long(Version("t", "base", [A], [A, line])))
+
+    def test_a_long_line_the_base_already_has_passes(self):
+        self.assertEqual([], decision_log_check.too_long(Version("t", "base", [LONG], [LONG, B])))
+
+    def test_a_second_copy_of_a_long_line_is_added(self):
+        self.assertEqual([LONG], decision_log_check.too_long(Version("t", "base", [LONG], [LONG, LONG])))
 
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -120,6 +139,13 @@ class RebaseTest(unittest.TestCase):
     def test_the_line_removed_again_passes(self):
         self.commit([A, B, D], "remove c again")
         self.assertEqual((0, ""), self.check())
+
+    def test_a_long_line_the_branch_adds_fails_the_check(self):
+        self.commit([A, B, D, LONG], "remove c again, add a long line")
+        code, err = self.check()
+        self.assertEqual(1, code)
+        self.assertIn(f"{decision_log.LOG}: {LONG}\n", err)
+        self.assertIn(f"over {decision_log_check.MAX_LINE} characters", err)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ DEV_KIT="$$(python3 -c 'import json, pathlib; print(json.loads((pathlib.Path.hom
 if [ -f "$$DEV_KIT/plugins/core/scripts/private_words.py" ]; then
   printf '%s\n' "$$REFS" | python3 "$$DEV_KIT/plugins/core/scripts/private_words.py" $${1:+--stdin-refs --remote $$1}
 fi
-# Decision-log lines the branch removed and a rebase brought back (merge=union), checked by dev-kit.
+# Decision-log lines the branch removed and a rebase brought back (merge=union), or adds too long, checked by dev-kit.
 if [ -f "$$DEV_KIT/plugins/core/scripts/decision_log_check.py" ]; then
   printf '%s\n' "$$REFS" | python3 "$$DEV_KIT/plugins/core/scripts/decision_log_check.py" $${1:+--stdin-refs}
 fi

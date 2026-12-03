@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse a push that brings back decision-log lines the branch removed. Run by the pre-push hook.
+"""Refuse a push whose decision log gets a line too long or a line the branch removed. Run by the pre-push hook.
 
     python3 plugins/core/scripts/decision_log_check.py [--stdin-refs] [--log PATH]
 
@@ -12,6 +12,9 @@ had and it has not; the push fails when the pushed tip has one of them again (co
 earlier version on the same merge base is skipped: without new default-branch commits, `union` brings nothing
 back. The walk stops at a tip of the default branch itself (the branch created or reset there): the versions
 before it belong to abandoned work.
+
+A decision line the branch adds (one its merge base does not have) is refused over `MAX_LINE` characters: a
+decision is its choice and its reason, and a longer line holds the implementation, the flow or the history.
 
 A line removed on purpose cannot come back unchanged after a rebase: to keep it, re-add it rewritten (a settled
 line loses its `contested` part). Nothing is checked without a default branch, or for a detached HEAD; a branch
@@ -34,6 +37,7 @@ import decision_log  # noqa: E402
 import repository  # noqa: E402
 
 BRANCH_PREFIX = "refs/heads/"
+MAX_LINE = 250
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,18 @@ def restored(tip: Version, earlier: list[Version]) -> list[str]:
     return found
 
 
+def too_long(tip: Version) -> list[str]:
+    """The decision lines the tip adds to its merge base that are over `MAX_LINE` characters, in the tip's order."""
+    added = Counter(tip.lines) - Counter(tip.base_lines)
+    found = []
+    for line in tip.lines:
+        if added[line]:
+            added[line] -= 1
+            if len(line) > MAX_LINE:
+                found.append(line)
+    return found
+
+
 def branch_of(repo: Path, local_ref: str) -> str | None:
     """The branch a pushed local ref names (`HEAD` as the checked-out one); None for a tag or a detached HEAD."""
     if local_ref == "HEAD":
@@ -96,14 +112,14 @@ def versions(repo: Path, default: str, tips: list[str], path: str) -> dict[str, 
     return {tip: Version(tip, base, lines(base), lines(tip)) for tip, base in bases.items()}
 
 
-def check(repo: Path, default: str, ref: repository.PushedRef, path: str) -> list[str]:
-    """The decision lines the pushed ref brings back."""
+def check(repo: Path, default: str, ref: repository.PushedRef, path: str) -> tuple[list[str], list[str]]:
+    """The decision lines the pushed ref brings back, and those it adds over `MAX_LINE` characters."""
     branch = branch_of(repo, ref.local_ref)
     if branch is None:
-        return []
+        return [], []
     found = versions(repo, default, [ref.local_sha, *earlier_tips(repo, branch, ref.remote_sha)], path)
     tip = found.pop(ref.local_sha, None)
-    return restored(tip, list(found.values())) if tip else []
+    return (restored(tip, list(found.values())), too_long(tip)) if tip else ([], [])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -121,15 +137,22 @@ def main(argv: list[str] | None = None) -> int:
     else:
         head = (repository.output(args.repo, "rev-parse", "HEAD") or "").strip()
         refs = [repository.PushedRef("HEAD", head, "", None)] if head else []
-    found = [line for ref in refs for line in check(args.repo, default, ref, args.log)]
+    results = [check(args.repo, default, ref, args.log) for ref in refs]
+    back = [line for found, _ in results for line in found]
+    long = [line for _, found in results for line in found]
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8")
-    for line in found:
+    for line in back:
         print(f"{args.log}: {line}", file=sys.stderr)
-    if found:
+    if back:
         print(f"these lines of {args.log} were removed by an earlier version of the branch and brought back by a "
               "rebase (union merge): remove them again; to keep one on purpose, re-add it rewritten", file=sys.stderr)
-    return 1 if found else 0
+    for line in long:
+        print(f"{args.log}: {line}", file=sys.stderr)
+    if long:
+        print(f"these lines the branch adds to {args.log} are over {MAX_LINE} characters: keep the choice and its "
+              "reason; the implementation and the flow go to a design document, the rest to the PR", file=sys.stderr)
+    return 1 if back or long else 0
 
 
 if __name__ == "__main__":
