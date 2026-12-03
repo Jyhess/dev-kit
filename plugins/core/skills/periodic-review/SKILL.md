@@ -26,7 +26,7 @@ The user does not follow tickets one by one: this review shows them, once per pe
 Run the four parts; each one gives findings and the decisions it needs.
 
 - **Architecture**: call the core agent `architecture-reviewer` (outside Claude Code, a fresh sub-agent given `<dev-kit>/plugins/core/agents/architecture-reviewer.md`) on the whole code, giving it the period's diff to read first (`git diff <previous tag>..HEAD`; the first review has none). Give it the subject only. Each "to fix" or "to decide" finding is a proposed improvement ticket.
-- **Decision log**: list the added lines, contested first. For each, say whether you would undo it, with the evidence; one you would undo, and every contested one, is a decision: keep, undo (a ticket), or defer.
+- **Decision log**: list the added lines, contested first. For each, say whether you would undo it, with the evidence; one you would undo, and every contested one, is a decision: keep, undo (a ticket), or defer. Then read the whole log against the shared rules' definition (Architecture review): a line that is no decision (a placement following a rule, a detail, a flow, a product behaviour), duplicates or is replaced by another, or whose rule the architecture document now holds, is removed by the write-back pull request, listed in the report, without a question.
 - **Measures**: `python3 "<dev-kit>/scripts/ticket_measures.py" --repo . period --since <since>` (`--since` left out at the first review; meaning of the columns: dev-kit's `docs/ticket-measures.md`). Each drift, and each measure outside its spread that is not an indicator, is a finding: diagnose it from the period's tickets; when it calls for action, a proposed ticket. No journal clone, no history, or no `scripts/` folder (core plugin alone): the part says it is skipped, and the review goes on.
 - **Candidate criteria**: each one is a decision: a check ticket (an automatable check, or a review question added to the project's architecture document), or dropped with its reason (already covered, not worth it).
 
@@ -49,7 +49,7 @@ Ask every decision in one form of the core skill `ask` (rounds beyond 10 questio
 Then:
 
 1. Create the tickets the user agreed to, with the tracking skill; nothing without agreement.
-2. Write back what was settled, in a branch and a draft pull request of the project: a kept contested decision loses its ` — contested: …` part; an undone one is left to its ticket, which rewrites the line.
+2. Write back what was settled, in a branch and a draft pull request of the project: a kept contested decision loses its ` — contested: …` part, and the lines found to be no decision are removed; an undone one is left to its ticket, which rewrites the line.
 3. Comment the report ticket with the decisions, one line each, in English, the format `periodic_review.py deferred` reads; check the comment first with `periodic_review.py check` (stdin), which fails on a line out of the format:
 
    ```markdown

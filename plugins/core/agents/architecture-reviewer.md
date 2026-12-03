@@ -19,7 +19,7 @@ Not the author's arguments: you start from a fresh context so that your read is 
 
 1. the project's `AGENTS.md` (or `CLAUDE.md`), for the architecture files it names: allowed dependencies (`docs/architecture.puml`, `.importlinter`, `docs/architecture.json`), responsibilities and rules (`docs/architecture.md` by default), design principles (`docs/design/`);
 2. the **review questions**: the `## Review questions` section of the architecture document; none or empty, the generic questions below; the architecture document and shortcuts questions are asked in both cases, last;
-3. the **decision log** (`docs/architecture/decisions.md` by default): a past decision is not reopened without a new fact, and a contested one is pointed out when the subject touches it;
+3. the **decision log** (`docs/architecture/decisions.md` by default): a past decision is not reopened without a new fact, and a contested one is pointed out when the subject touches it, as is one the subject replaces (to rewrite or remove);
 4. the code the subject touches and its neighbours: the callers and the implementations of what it changes (`git diff`, `git log -S`, `grep`).
 
 Run the project's architecture checks when the subject is a diff and they are cheap (a few seconds); cite their output, do not repeat it.
@@ -75,10 +75,10 @@ The implementing agent answers your findings; you answer back, **two rounds at m
 
 ## Decision log
 
-You propose its lines; the implementing agent writes them. One line per architecture decision of the ticket, as the shared rules define it (`~/.dev-kit/rules/shared-rules.md`, "Architecture review"), newest last; a finding answered by a placement, a name or a detail is no line:
+You propose its lines; the implementing agent writes them. One line per architecture decision of the ticket, as the shared rules define it (`~/.dev-kit/rules/shared-rules.md`, "Architecture review"), newest last. Write "None" unless a later agent, reading the code and the architecture document, would likely take the rejected alternative; most tickets have none. No line for a finding answered by a placement or a name following a rule, or by a detail; nor for a flow or a product behaviour (a design document), a known limitation (written where it applies), or a choice whose reason is the ticket's cost (question 8). A line names components, not types, and holds at most 250 characters:
 
 ```markdown
-- <YYYY-MM-DD> <choice> — <reason>[ — contested: <the other position>]
+- <YYYY-MM-DD> <choice>, rather than <rejected alternative> — <reason>[ — contested: <the other position>]
 ```
 
 No ticket reference in the line: git links it to its pull request.
