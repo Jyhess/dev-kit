@@ -1,6 +1,6 @@
 ---
 name: periodic-review
-description: Review a project over the period since its last review — a global architecture review of the whole code, the decision log's new and contested lines, the drift of the per-ticket measures, the architecture reviewer's candidate criteria — report it in one issue of the project's tracker, ask the user's decisions in one form, create the tickets they agree to, then tag the review. Use when the user asks for the periodic or weekly review ("revue périodique", "revue de la semaine", `/core:periodic-review`).
+description: Review a project over the period since its last review — a global architecture review of the whole code, the decision log's new and contested lines, the drift of the per-ticket measures, the architecture reviewer's candidate criteria — report it in the tracker's review ticket already scheduled (a recurring ticket) or a new one, ask the user's decisions in one form, create the tickets they agree to, then tag the review. Use when the user asks for the periodic or weekly review ("revue périodique", "revue de la semaine", `/core:periodic-review`).
 ---
 
 # Periodic review
@@ -19,7 +19,7 @@ The user does not follow tickets one by one: this review shows them, once per pe
    ```
 
    It gives the period (`since`: the commit of the latest `review/<date>` tag, null for the first review: the whole history), the tag to create (`tag`), the decision lines added in the period (contested first) and the candidate criteria of the pull requests merged in it. `tag_exists`: a review already ran today; say so and stop. `pr_limit_reached`: older pull requests were not read; say so in the report.
-3. Find the previous report, the latest issue titled `Periodic review <date>` in the tracker. Still open: its decisions were not all answered; resume it at step 4 instead of starting a new review. Closed: pipe its decision comment to `periodic_review.py deferred`; those decisions are asked again.
+3. Find the previous report, the latest review ticket holding a report (a scheduled one, or one titled `Periodic review <date>`). Still open: its decisions were not all answered; resume it at step 4 instead of starting a new review. Closed: pipe its decision comment to `periodic_review.py deferred`; those decisions are asked again.
 
 ## 2. Review
 
@@ -32,7 +32,7 @@ Run the four parts; each one gives findings and the decisions it needs.
 
 ## 3. Report
 
-Create, with the project's tracking skill, an issue titled `Periodic review <YYYY-MM-DD>`, without label:
+Write the report, with the project's tracking skill, in the review ticket already scheduled: the one the project's tracking rules name (a recurring ticket), else an open ticket whose title names the periodic review, in any language, without a report yet; several, the nearest due date first, then the oldest. The report goes first in its description, any text it had kept below; its title, labels and estimate stay. None found: create a ticket titled `Periodic review <YYYY-MM-DD>`, without label.
 
 The reader has not followed the period: each part says what was looked at before what was found, and each finding says why it matters before what to do.
 
@@ -44,26 +44,26 @@ The reader has not followed the period: each part says what was looked at before
 
 ## 4. Decisions
 
-Ask every decision in one form of the core skill `ask` (rounds beyond 10 questions), most blocking first, each with the options of its kind plus "Reporter" (defer), the recommended one first. Give the report issue's link above the form, and wait.
+Ask every decision in one form of the core skill `ask` (rounds beyond 10 questions), most blocking first, each with the options of its kind plus "Reporter" (defer), the recommended one first. Give the report ticket's link above the form, and wait.
 
 Then:
 
 1. Create the tickets the user agreed to, with the tracking skill; nothing without agreement.
 2. Write back what was settled, in a branch and a draft pull request of the project: a kept contested decision loses its ` — contested: …` part; an undone one is left to its ticket, which rewrites the line.
-3. Comment the report issue with the decisions, one line each, in English, the format `periodic_review.py deferred` reads; check the comment first with `periodic_review.py check` (stdin), which fails on a line out of the format:
+3. Comment the report ticket with the decisions, one line each, in English, the format `periodic_review.py deferred` reads; check the comment first with `periodic_review.py check` (stdin), which fails on a line out of the format:
 
    ```markdown
    - <keep | undo <ticket link> | ticket <ticket link> | drop: <reason> | defer> | <architecture | decision | measure | candidate> | <subject>
    ```
 
-4. Once every decision has an answer (defer included), tag the default branch's head and push the tag, then close the issue:
+4. Once every decision has an answer (defer included), tag the default branch's head and push the tag, then close the report ticket:
 
    ```sh
    git tag <tag> origin/<default branch> && git push origin <tag>
    ```
 
-   A decision left unanswered: no tag, and the issue stays open.
+   A decision left unanswered: no tag, and the ticket stays open.
 
 ## End
 
-Give the report issue's link, the tickets created, the write-back pull request, and the deferred decisions.
+Give the report ticket's link (scheduled or created), the tickets created, the write-back pull request, and the deferred decisions.
