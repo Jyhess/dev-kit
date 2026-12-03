@@ -1,6 +1,6 @@
 # Architecture
 
-The components' responsibilities, the rules and their reasons; the allowed dependencies are in the architecture file named in `AGENTS.md`, the flows in design documents.
+Each component's responsibility in one generic sentence, and the rules between components with their reasons; no type, port, constant or functional test, which the code shows. The allowed dependencies are in the architecture file named in `AGENTS.md`, the flows in design documents.
 
 ## Components
 
