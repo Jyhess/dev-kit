@@ -21,6 +21,7 @@ Never send the user to Linear's interface. Run `python3 "<dev-kit>/plugins/track
 - `list --team <KEY>`: projects and cadences.
 - `create --team <KEY> --title <t> --project <p> --start <YYYY-MM-DD> [--every <weeks>] [--description-from <ID> | --description-file <md>] [--label <name>]... [--estimate <n>]`: description from the templates or a ticket. Its dry run says the first ticket comes at once; relay any label Linear dropped.
 - `move --team <KEY> (--from <p> | --name <t>) --to <p>`: the project of the next tickets.
+- `cycles --team <KEY>`: puts each open ticket with a due date and no cycle in the cycle of its due date, the current one when that date is past; Linear does neither for recurring tickets. Run it after `create`, and daily from a scheduled task, since Linear creates each next ticket once the previous due date passes.
 
 Run `create` and `move` with `--dry-run` first and wait for the user's go. A `templateData` refusal: Linear changed this undocumented format; report it.
 

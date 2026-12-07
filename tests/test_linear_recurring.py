@@ -318,6 +318,83 @@ class CreateTest(unittest.TestCase):
                 linear_recurring.issue_description(api, identifier)
 
 
+# Weekly cycles of a team in UTC+1, starting on Monday at midnight local time.
+CYCLES = [{"id": f"c{n}", "number": n, "startsAt": f"2026-{start}T23:00:00.000Z", "endsAt": f"2026-{end}T23:00:00.000Z"}
+          for n, start, end in [(5, "11-29", "12-06"), (6, "12-06", "12-13"), (7, "12-13", "12-20")]]
+MONDAY_MORNING = datetime.datetime(2026, 12, 7, 8, tzinfo=datetime.timezone.utc)
+
+
+class FakeLinearCycles:
+    """Team ABC with `CYCLES` and its open tickets {identifier: due date} without cycle."""
+
+    def __init__(self, dated, page=1, keep=True):
+        self.dated = [{"id": f"id-{i}", "identifier": i, "dueDate": due} for i, due in dated.items()]
+        self.page = page
+        self.keep = keep
+        self.cycles = {}
+
+    def __call__(self, query, variables):
+        if query in (linear_recurring.CYCLES, linear_recurring.DATED):
+            connection = "cycles" if query == linear_recurring.CYCLES else "issues"
+            nodes = CYCLES if connection == "cycles" else self.dated
+            start = int(variables["after"] or 0)
+            end = start + self.page
+            return {"team": {connection: {"nodes": nodes[start:end], "pageInfo": {
+                "hasNextPage": end < len(nodes), "endCursor": str(end)}}}}
+        if query == linear_recurring.SET_CYCLE:
+            cycle = variables["input"]["cycleId"]
+            self.cycles[variables["id"]] = cycle
+            return {"issueUpdate": {"success": True, "issue": {
+                "identifier": variables["id"], "cycle": {"id": cycle} if self.keep else None}}}
+        raise AssertionError(f"unexpected query {query}")
+
+
+class CycleOfTest(unittest.TestCase):
+    def number(self, due, now=MONDAY_MORNING):
+        cycle = linear_recurring.cycle_of(due, CYCLES, now)
+        return cycle and cycle["number"]
+
+    def test_the_cycle_holding_the_due_date(self):
+        self.assertEqual([self.number(d) for d in ("2026-12-07", "2026-12-11", "2026-12-13", "2026-12-14")],
+                         [6, 6, 6, 7])
+
+    def test_a_past_due_date_goes_to_the_current_cycle(self):
+        self.assertEqual([self.number(d) for d in ("2026-12-04", "2026-11-02")], [6, 6])
+
+    def test_no_cycle_yet(self):
+        self.assertIsNone(self.number("2026-12-21"))
+        self.assertIsNone(self.number("2026-12-04", now=datetime.datetime(2027, 1, 4, tzinfo=datetime.timezone.utc)))
+
+
+class PlaceInCyclesTest(unittest.TestCase):
+    def place(self, api, dry_run=False):
+        out = io.StringIO()
+        return linear_recurring.place_in_cycles(api, "ABC", dry_run, out, MONDAY_MORNING), out.getvalue()
+
+    def test_each_dated_ticket_goes_to_its_cycle(self):
+        api = FakeLinearCycles({"ABC-3": "2026-12-14", "ABC-1": "2026-12-04", "ABC-2": "2026-12-11"})
+        placed, out = self.place(api)
+        self.assertEqual(placed, ["ABC-1", "ABC-2", "ABC-3"])
+        self.assertEqual(api.cycles, {"id-ABC-1": "c6", "id-ABC-2": "c6", "id-ABC-3": "c7"})
+        self.assertIn("ABC-3: due 2026-12-14 -> cycle 7", out)
+
+    def test_a_ticket_beyond_the_last_cycle_stays(self):
+        api = FakeLinearCycles({"ABC-4": "2027-01-04", "ABC-2": "2026-12-11"})
+        placed, out = self.place(api)
+        self.assertEqual((placed, api.cycles), (["ABC-2"], {"id-ABC-2": "c6"}))
+        self.assertIn("1 tickets wait for the cycle of their due date: ABC-4", out)
+
+    def test_dry_run_changes_nothing(self):
+        api = FakeLinearCycles({"ABC-2": "2026-12-11"})
+        placed, out = self.place(api, dry_run=True)
+        self.assertEqual((placed, api.cycles), (["ABC-2"], {}))
+        self.assertIn("dry run", out)
+
+    def test_cycle_not_kept_is_reported(self):
+        with self.assertRaisesRegex(linear_recurring.LinearError, "ABC-2: Linear did not put it in cycle 6"):
+            self.place(FakeLinearCycles({"ABC-2": "2026-12-11"}, keep=False))
+
+
 class MainTest(unittest.TestCase):
     def run_main(self, argv, api=None, key="k"):
         out, err = io.StringIO(), io.StringIO()
@@ -363,6 +440,14 @@ class MainTest(unittest.TestCase):
     def test_from_and_name_are_exclusive(self):
         with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()):
             linear_recurring.main(["move", "--team", "ABC", "--from", "a", "--name", "b", "--to", "c"])
+
+    def test_cycles_from_the_command_line(self):
+        api = FakeLinearCycles({"ABC-2": "2026-12-11"})
+        with mock.patch.object(linear_recurring.datetime, "datetime", wraps=datetime.datetime) as clock:
+            clock.now.return_value = MONDAY_MORNING
+            code, out, _ = self.run_main(["cycles", "--team", "ABC", "--dry-run"], api)
+        self.assertEqual((code, api.cycles), (0, {}))
+        self.assertIn("ABC-2: due 2026-12-11 -> cycle 6", out)
 
     def test_missing_key_explains_how_to_set_it(self):
         code, _, err = self.run_main(["list", "--team", "ABC"], key=None)
