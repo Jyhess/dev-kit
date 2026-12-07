@@ -14,6 +14,11 @@ fi
 if [ -f "$$DEV_KIT/plugins/core/scripts/decision_log_check.py" ]; then
   printf '%s\n' "$$REFS" | python3 "$$DEV_KIT/plugins/core/scripts/decision_log_check.py" $${1:+--stdin-refs}
 fi
+# Conflict markers committed by a merge, a rebase or a stash pop.
+if git grep -n -I -E '^(<<<<<<<|>>>>>>>)( |$$)' HEAD; then
+  echo "Conflict markers committed above: resolve them and squash the fix into their commit." >&2
+  exit 1
+fi
 # dev-kit records the verification's CPU time for the branch in the journal clone.
 if [ -f "$$DEV_KIT/plugins/dev-journal/scripts/record_tests.py" ]; then
   python3 "$$DEV_KIT/plugins/dev-journal/scripts/record_tests.py" <<'VERIFY'

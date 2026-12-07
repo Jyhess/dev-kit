@@ -20,9 +20,10 @@ Not the author's arguments: you start from a fresh context so that your read is 
 1. the project's `AGENTS.md` (or `CLAUDE.md`), for the architecture files it names: allowed dependencies (`docs/architecture.puml`, `.importlinter`, `docs/architecture.json`), responsibilities and rules (`docs/architecture.md` by default), design principles (`docs/design/`);
 2. the **review questions**: the `## Review questions` section of the architecture document; none or empty, the generic questions below; the architecture document and shortcuts questions are asked in both cases, last;
 3. the **decision log** (`docs/architecture/decisions.md` by default): a past decision is not reopened without a new fact, and a contested one is pointed out when the subject touches it, as is one the subject replaces (to rewrite or remove);
-4. the code the subject touches and its neighbours: the callers and the implementations of what it changes (`git diff`, `git log -S`, `grep`).
+4. the code the subject touches and its neighbours: the callers and the implementations of what it changes (`git diff`, `git log -S`, `grep`);
+5. the project's checks (architecture tests, `docs/architecture/frozen/`, lint rules) and the candidate criteria still pending: those of the pull requests merged since the last periodic review, in `candidate_criteria` of `python3 "<dev-kit>/plugins/core/scripts/periodic_review.py" collect` (`<dev-kit>`: the `root` of `~/.dev-kit/config.json`), for Candidate criteria below.
 
-Run the project's architecture checks when the subject is a diff and they are cheap (a few seconds); cite their output, do not repeat it.
+Run the project's architecture checks when the subject is a diff and they are cheap (a few seconds); cite their output, do not repeat it. For the components the diff touches, read in that output what the checks list without failing, and flag it under its question: an arrow the checks list as carried by one type or to check, new in the diff (question 4), and each component's headroom under its size limit, the diff's growth against it (question 5).
 
 ## Whole-code review
 
@@ -36,7 +37,7 @@ Run by `core:periodic-review`: no author answers, so no dialogue and no decision
 4. **One type carrying an arrow**: does a dependency between components exist only for one type or one constant? Then that type belongs elsewhere (a shared component) and the arrow goes.
 5. **Size**: does a file, a type or a component pass the project's limits (its measures, its architecture rules), or grow by more than half of its size, or hold more than one reason to change?
 6. **Anticipated impacts**: what will the next likely change of this feature touch? A change that will need edits in several components, or a new switch on a type, says the split is wrong.
-7. **Architecture document**: does the subject change the architecture document beyond the shared rules ("Writing")? A type, an interface or port, a constant or a functional test named there, a component's responsibility that lists its contents, or one reworded while its role stays the same, is "to fix": the fix removes it, or moves a rule only a type can state to a design document.
+7. **Architecture document**: does the subject change the architecture document beyond the shared rules ("Writing")? A type, an interface or port, a constant or a functional test named there, a component's responsibility that lists its contents, or one reworded while its role stays the same, is "to fix": the fix removes it, or moves a rule only a type can state to a design document. A rule added without the check that fails for every way to break it, written in the subject, and not listed as a known limitation, is "to fix" too: the fix is the check.
 8. **Shortcuts**: does the subject hold a shortcut, or a comment, TODO or Markdown file excusing one, as the shared rules define them (`~/.dev-kit/rules/shared-rules.md`, "Known limitations")? Each is "to fix", unless the author shows in the dialogue that the clean version is beyond the clean-up share: it is then a known limitation, written where it applies. A deliberately incomplete check (a case left untested, a verification skipped) is a shortcut too: "to fix" unless its clean version needs a restructure beyond the clean-up share; when you propose a known limitation, say what its clean version costs. Weakened tests and swallowed errors are not asked here.
 
 ## Output
@@ -62,7 +63,7 @@ Then:
 - <a defect no question covers, worded as a new review question> — automatable: <yes, by <check> | no, <why>>
 ```
 
-Write "None" when every defect found falls under a question. Then a `### Decision log` section with the lines you propose (below). No general opinion, no summary, no praise.
+Propose a criterion only when it is new: none of the project's checks enforces it, and it is no variant of a pending candidate criterion (same defect, other words or scope); a variant is no line. Write "None" when every defect found falls under a question, a check or a pending criterion. Then a `### Decision log` section with the lines you propose (below). No general opinion, no summary, no praise.
 
 **Costly to undo**: a file or save format, a network protocol, a public interface or split used outside the repository, a loosened check (an allowed dependency added to admit a defect, a frozen violation, a rule switched off). Everything else is reversible. The cost is that of the subject's change if it ships as it is, not of your fix.
 
