@@ -55,15 +55,15 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 
 No measure is a target: the AI never spends effort on a measure within its usual spread. Reasons: dev-kit's `docs/autonomy.md`.
 
-- Three commits per ticket, an empty one skipped: prepare (restructure without changing behaviour so that the change becomes easy; tests unchanged), implement, clean up (what the implementation revealed). Preparing and cleaning up take about 15 to 20 % of the ticket, an order of size, not measured; an improvement beyond it becomes a ticket of its own.
+- Three commits per ticket, an empty one skipped: prepare (restructure so that the change becomes easy, behaviour and tests unchanged), implement, clean up (what the implementation revealed). Preparing and cleaning up take about 15 to 20 % of the ticket, not measured; an improvement beyond it becomes a ticket of its own.
 - When goals conflict, the first wins:
   1. No regression reaches the product's users; a test is weakened or skipped, or an error swallowed, to go faster or to pass only in the user's periodic review, with their agreement.
-  2. The next change stays easy: it touches few components, each with one role and clear names (this keeps an AI cheap in tokens and time).
+  2. The next change stays easy: it touches few components, each with one role and clear names.
   3. Fast test feedback: each test in the lowest layer that can check it.
   4. Runtime performance, where users feel it.
   5. The current ticket's cost, bounded by the share above.
-- A measure well outside its usual spread on a PR (spread computed from its history, not a number given by the user):
-  1. Measure again: noise (machine load) needs nothing.
+- A measure well outside its usual spread on a PR (spread from its history, not a number given by the user):
+  1. Measure again once, alone on the machine (e.g. an exclusive test slot); still outside is not noise: step 2. Never rerun it in a loop.
   2. Diagnose: the feature's normal cost is accepted and written in the PR with its reason; an unknown cause alerts the user.
   3. One correction attempt, only if it worsens no higher goal and fits the clean-up share.
   4. Failing that, the PR stops and asks the user, with the diagnosis, what was tried and the options.

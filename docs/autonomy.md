@@ -6,7 +6,7 @@ The AI defines and evolves each project's architecture alone, checked by a revie
 |---|---|
 | No measure is a numeric target; a measure within its usual spread gets no effort | a target makes the AI spend effort to hold it, and several targets block each other |
 | Alarms on a measure well outside its usual spread, computed from its history | the spread tells a real change from noise, without a number the user must guess and keep up to date |
-| Out of the spread: measure again, diagnose, one correction attempt, then ask the user | noise and a feature's normal cost need nothing; a single attempt keeps the ticket bounded; the user decides only what the AI could not fix |
+| Out of the spread: measure again once, alone on the machine, diagnose, one correction attempt, then ask the user | noise and a feature's normal cost need nothing; a single measure alone tells noise from a real change, while rerunning in a loop loads the machine further; a single attempt keeps the ticket bounded; the user decides only what the AI could not fix |
 | The user reviews periodically (`core:periodic-review`), not per ticket | a ticket is too small to show a trend and a per-ticket review makes the user the bottleneck; a period of tickets shows how the measures and the architecture drift |
 | Measures per ticket instead of the work journal's hours | hours mix pauses, other work and parallel sessions; a ticket's own measures compare tickets with each other |
 | Three commits per ticket: prepare, implement, clean up | the preparation makes the change small, its unchanged tests prove the behaviour is kept; the clean-up removes what the change revealed before it settles |
