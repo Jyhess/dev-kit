@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""List, create and move a Linear team's recurring issues, which the Linear MCP cannot do.
+"""List, create and move a Linear team's recurring issues, and put dated tickets in their cycle,
+which the Linear MCP cannot do.
 
     python3 linear_recurring.py list --team ABC
     python3 linear_recurring.py create --team ABC --title "Weekly review" --project "Step 1" --start 2026-12-07
@@ -7,6 +8,7 @@
         [--estimate 1] [--dry-run]
     python3 linear_recurring.py move --team ABC --from "Step 1" --to "Step 2" [--dry-run]
     python3 linear_recurring.py move --team ABC --name "Weekly review" --to "Step 2" [--dry-run]
+    python3 linear_recurring.py cycles --team ABC [--dry-run]
 
 `list` prints each recurring issue with its project and cadence. `create` adds
 one, every `--every` weeks from `--start`, in the team's first unstarted state,
@@ -16,6 +18,9 @@ what Linear did not keep (it may drop a label). `move` sets
 the project of every recurring issue of the `--from` project, or of the one
 named `--name`, to the `--to` project; the issues already created keep theirs.
 Projects are given by name (case ignored) or id, among the team's projects.
+`cycles` puts each open ticket of the team that has a due date and no cycle in
+the cycle of its due date, or in the current cycle when that date is past:
+neither Linear's recurring issues nor its cycles do it.
 
 Linear keeps a recurring issue as a `Template` of type `recurringIssue`, absent
 from its documented API: its `templateData` JSON holds the issue's fields
@@ -315,6 +320,73 @@ def move(post, team: str, to: str, source: str | None = None, name: str | None =
     return changed
 
 
+CYCLES = """query($team: String!, $after: String) {
+  team(id: $team) {
+    cycles(first: %d, after: $after) {
+      nodes { id number startsAt endsAt }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}""" % PAGE
+
+DATED = """query($team: String!, $after: String) {
+  team(id: $team) {
+    issues(first: %d, after: $after, filter: {dueDate: {null: false}, cycle: {null: true},
+                                             state: {type: {nin: ["completed", "canceled"]}}}) {
+      nodes { id identifier dueDate }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}""" % PAGE
+
+SET_CYCLE = """mutation($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) {
+    success
+    issue { identifier cycle { id } }
+  }
+}"""
+
+# A due date has no hour while a cycle starts at midnight of the team's time zone, given in UTC:
+# noon UTC falls on the due date in every time zone from UTC-11 to UTC+11.
+DUE_HOUR = datetime.time(12, tzinfo=datetime.timezone.utc)
+
+
+def _instant(text: str) -> datetime.datetime:
+    return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def cycle_of(due: str, cycles: list[dict], now: datetime.datetime) -> dict | None:
+    """The cycle holding the due date, or the current one when the due date is past; None without such a cycle."""
+    moment = max(datetime.datetime.combine(datetime.date.fromisoformat(due), DUE_HOUR), now)
+    return next((c for c in cycles if _instant(c["startsAt"]) <= moment < _instant(c["endsAt"])), None)
+
+
+def place_in_cycles(post, team: str, dry_run: bool = False, out=None, now=None) -> list[str]:
+    """Put each open ticket with a due date and no cycle in `cycle_of` its due date.
+
+    Returns the identifiers of the tickets placed (or to place, in a dry run).
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    cycles = team_nodes(post, CYCLES, team, "cycles")
+    placed, waiting = [], []
+    for issue in sorted(team_nodes(post, DATED, team, "issues"), key=lambda i: (i["dueDate"], i["identifier"])):
+        cycle = cycle_of(issue["dueDate"], cycles, now)
+        if cycle is None:
+            waiting.append(issue["identifier"])
+            continue
+        if not dry_run:
+            update = post(SET_CYCLE, {"id": issue["id"], "input": {"cycleId": cycle["id"]}})["issueUpdate"]
+            if not update["success"] or (update["issue"]["cycle"] or {}).get("id") != cycle["id"]:
+                raise LinearError(f"{issue['identifier']}: Linear did not put it in cycle {cycle['number']}")
+        placed.append(issue["identifier"])
+        print(f"{issue['identifier']}: due {issue['dueDate']} -> cycle {cycle['number']}", file=out)
+    if waiting:
+        print(f"{len(waiting)} tickets wait for the cycle of their due date: {', '.join(waiting)}", file=out)
+    if dry_run:
+        print("dry run: nothing changed in Linear", file=out)
+    return placed
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -339,6 +411,9 @@ def main(argv: list[str] | None = None) -> int:
     which.add_argument("--from", dest="source", metavar="PROJECT", help="move every recurring issue of this project")
     which.add_argument("--name", help="move the recurring issue of this name")
     moving.add_argument("--dry-run", action="store_true", help="print the changes without making them")
+    placing = commands.add_parser("cycles", help="put the open tickets with a due date in the cycle of that date")
+    placing.add_argument("--team", required=True, help="team key, e.g. ABC")
+    placing.add_argument("--dry-run", action="store_true", help="print the changes without making them")
     args = parser.parse_args(argv)
     if args.command == "list":
         return run(lambda post: list_recurring(post, args.team))
@@ -355,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
             create(post, args.team, args.title, args.project, args.start, args.every, args.label, args.estimate,
                    description, args.dry_run)
         return run(create_from_args)
+    if args.command == "cycles":
+        return run(lambda post: place_in_cycles(post, args.team, args.dry_run))
     return run(lambda post: move(post, args.team, args.to, args.source, args.name, args.dry_run))
 
 
