@@ -262,7 +262,8 @@ ${class_attribute}public class ArchitectureTest
 
     /// <summary>
     /// A top-level type depends on at most MaxProjectTypeDependencies other top-level types of the project: "type: count".
-    /// A frozen type passes while it depends on no more types than its frozen count.
+    /// A frozen type passes while it depends on no more types than its frozen count; a count above today's fails until
+    /// it is lowered, so the ceiling only goes down.
     /// </summary>
     ${test_attribute}
     public void TypesDependOnFewProjectTypes()
@@ -277,8 +278,8 @@ ${class_attribute}public class ArchitectureTest
     ${test_attribute}
     public void FrozenViolationsNameWhatIsNewAndWhatIsGone()
     {
-        var frozen = new[] { "# header", "A --> B", "", "A --> C", "D: 45", "E: 41" };
-        var message = FrozenDifferences("rule.txt", new[] { "A --> B", "A --> X", "D: 44", "F: 50" }, frozen,
+        var frozen = new[] { "# header", "A --> B", "", "A --> C", "D: 45", "E: 41", "G: 30" };
+        var message = FrozenDifferences("rule.txt", new[] { "A --> B", "A --> X", "D: 44", "F: 50", "G: 30" }, frozen,
             (f, c) => f == c || SizeCovers(f, c));
         var expected = string.Join("\n",
             "docs/architecture/frozen/rule.txt:",
@@ -287,7 +288,9 @@ ${class_attribute}public class ArchitectureTest
             "  F: 50",
             "Frozen violations gone, to remove from the file:",
             "  line 4: A --> C",
-            "  line 6: E: 41");
+            "  line 6: E: 41",
+            "Frozen values above today's, to lower in the file:",
+            "  line 5: D: 45, today D: 44");
         if (message != expected
             || !FrozenDifferences("rule.txt", new[] { "D: 46" }, new[] { "D: 45" }, SizeCovers).Contains("  D: 46"))
         {
@@ -401,8 +404,9 @@ ${class_attribute}public class ArchitectureTest
     }
 
     /// <summary>
-    /// The violations found that no frozen line covers, and the frozen lines that cover none, by line number; empty when
-    /// they match. Blank lines and lines starting with # are no violation.
+    /// The violations found that no frozen line covers, the frozen lines that cover none, and those that cover a
+    /// violation without being equal to it (a ceiling above today's value), by line number; empty when they match. Blank
+    /// lines and lines starting with # are no violation.
     /// </summary>
     private static string FrozenDifferences(string file, IReadOnlyCollection<string> found, IReadOnlyList<string> lines,
         Func<string, string, bool> covers)
@@ -412,7 +416,10 @@ ${class_attribute}public class ArchitectureTest
             .ToList();
         var added = found.Where(f => !frozen.Any(z => covers(z.Text, f))).OrderBy(f => f, StringComparer.Ordinal).ToList();
         var gone = frozen.Where(z => !found.Any(f => covers(z.Text, f))).ToList();
-        if (added.Count == 0 && gone.Count == 0)
+        var loose = frozen.Where(z => !found.Contains(z.Text))
+            .Select(z => (z.Line, z.Text, Today: found.FirstOrDefault(f => covers(z.Text, f))))
+            .Where(z => z.Today != null).ToList();
+        if (added.Count == 0 && gone.Count == 0 && loose.Count == 0)
         {
             return "";
         }
@@ -426,6 +433,11 @@ ${class_attribute}public class ArchitectureTest
         {
             message.Add("Frozen violations gone, to remove from the file:");
             message.AddRange(gone.Select(g => "  line " + g.Line + ": " + g.Text));
+        }
+        if (loose.Count > 0)
+        {
+            message.Add("Frozen values above today's, to lower in the file:");
+            message.AddRange(loose.Select(l => "  line " + l.Line + ": " + l.Text + ", today " + l.Today));
         }
         return string.Join("\n", message);
     }

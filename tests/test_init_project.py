@@ -2,6 +2,7 @@
 
 import ast
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -103,6 +104,31 @@ class PrePushNotesTest(unittest.TestCase):
             hook.write_text(old.replace("scripts/ticket_measures.py\" run-tests",
                                         "plugins/dev-journal/scripts/record_tests.py\""), encoding="utf-8")
             self.assertEqual(init_project.pre_push_notes(Path(tmp), {}), [])
+
+
+class PrePushConflictMarkersTest(unittest.TestCase):
+    def run_hook(self, content: str) -> subprocess.CompletedProcess:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+            subprocess.run(git + ["init", "-q"], check=True)
+            (repo / "a.txt").write_text(content, encoding="utf-8")
+            hook = repo / "pre-push"
+            hook.write_text(init_project.render("pre-push", verify="true"), encoding="utf-8")
+            subprocess.run(git + ["add", "."], check=True)
+            subprocess.run(git + ["commit", "-q", "-m", "c"], check=True)
+            # No dev-kit found from this home: only the hook's own checks run.
+            env = {**os.environ, "HOME": tmp, "USERPROFILE": tmp}
+            return subprocess.run(["sh", str(hook)], cwd=repo, env=env, capture_output=True, text=True)
+
+    def test_a_committed_conflict_marker_fails_the_push(self):
+        result = self.run_hook("x\n<<<<<<< Updated upstream\ny\n=======\nz\n>>>>>>> Stashed changes\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("a.txt:2:", result.stdout)
+
+    def test_a_file_without_conflict_marker_passes(self):
+        self.assertEqual(self.run_hook("x\n=======\n<<<<<<<<\n").returncode, 0)
 
 
 class InitProjectTest(unittest.TestCase):

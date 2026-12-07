@@ -33,15 +33,15 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 ## Known limitations
 
 - The current ticket's cost never justifies a shortcut (hack, workaround, special case, value hard-coded in place of its computation): do the clean version, preparing the code first if needed; a comment, a Markdown file or a TODO never excuses a shortcut.
-- A shortcut stays only when the clean version needs a restructure beyond the clean-up share: it is then a known limitation, with what the clean version needs.
-- A known limitation states what its clean version costs and why that exceeds the clean-up share; otherwise the clean version is done in the ticket. A check that needs an optional dependency (group, extra) is a test skipped where the dependency is missing, never a known limitation.
+- A shortcut stays only when the clean version needs a restructure beyond the clean-up share: it is then a known limitation.
+- A known limitation states what its clean version costs and why that exceeds the clean-up share. A check that needs an optional dependency (group, extra) is a test skipped where the dependency is missing, never a known limitation.
 - A known limitation, or anything else deliberately left incomplete, is written where it applies (README, doc, comment, or a TODO, the only line that may cite a ticket, removed when that ticket is resolved) and listed at the end of the task and in the PR; their tickets are created with the user's agreement.
 
 ## Architecture review
 
 - A task that adds a file, a public type or a dependency between components, or moves code between components, calls the core agent `architecture-reviewer` (outside Claude Code: a fresh sub-agent given `plugins/core/agents/architecture-reviewer.md`) twice: on its approach before the prepare commit, and on the whole diff after the clean-up commit (Ticket work); give it the subject, never your arguments.
 - Answer its findings, two rounds at most; then a reversible disagreement follows its verdict and goes to the decision log marked `contested`; one costly to undo (file format, protocol, public split) or loosening a check stops the task and goes to the user.
-- An architecture decision is a choice between components (role owner, component, dependency, port, shared format, check) that a later agent reading the code and the architecture document would likely make otherwise; each is one line of the decision log (`docs/architecture/decisions.md` by default) in the task's commits, as `architecture-reviewer` words it; most tasks have none. A choice inside one component is no line, at most a code comment. A new rule goes to the architecture document, its rejected alternative to the log. Settling, undoing or replacing a line rewrites or removes it.
+- An architecture decision is a choice between components (role owner, component, dependency, port, shared format, check) that a later agent reading the code and the architecture document would likely make otherwise; each is one line of the decision log (`docs/architecture/decisions.md` by default) in the task's commits, as `architecture-reviewer` words it; most tasks have none. A choice inside one component is no line, at most a code comment. A new rule goes to the architecture document with a check failing for every way to break it, or as a known limitation; its rejected alternative to the log. Settling, undoing or replacing a line rewrites or removes it.
 - The reviewer's candidate criteria go, as it worded them, in the PR's `## Candidate criteria` section, which the periodic review reads.
 
 ## Manual checks

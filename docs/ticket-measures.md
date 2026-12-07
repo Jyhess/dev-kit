@@ -8,7 +8,7 @@ python3 scripts/ticket_measures.py report [--last 10] [--json]  # measures, usua
 python3 scripts/ticket_measures.py period [--since <ISO date-time>] [--json]  # spread and drift over a period
 ```
 
-Run from the project's clone (or one of its worktrees), on the machine that ran the ticket's sessions.
+Run from the project's clone (or one of its worktrees), on the machine that ran the ticket's sessions. The periodic review runs `update` before reading the period, so a project reviewed periodically needs no other step.
 
 ## Why not the journal's hours
 
