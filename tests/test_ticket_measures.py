@@ -243,6 +243,21 @@ class TicketTest(unittest.TestCase):
         self.assertEqual(tm.ticket_of(pr(7, branch="architecture-rules", closing=None)), "PR7")
 
 
+class GitHubTest(unittest.TestCase):
+    def test_a_repository_without_issues_has_no_issue_citing_a_ticket_and_is_asked_once(self):
+        calls = []
+
+        def gh(repo, *args):
+            calls.append(args[:2])
+            return {"hasIssuesEnabled": False}
+
+        github = tm.GitHub(Path("."))
+        with mock.patch.object(tm.github_api, "gh", gh):
+            self.assertEqual(github.issues_citing("KAT-12", "2026-12-01T00:00:00Z"), [])
+            self.assertEqual(github.issues_citing("KAT-13", "2026-12-01T00:00:00Z"), [])
+        self.assertEqual(calls, [("repo", "view")])
+
+
 class ReportTest(unittest.TestCase):
     def test_a_flagged_test_measure_is_reported_as_an_indicator_not_a_target(self):
         rows = [{"ticket": str(i), "pr": i, "merged": f"2026-11-{i + 1:02d}", "tests_cpu_s": v}
