@@ -26,3 +26,6 @@ and an optional section that does not apply is deleted, heading included. -->
 
 ## Candidate criteria
 <!-- Optional, no label: the architecture reviewer's candidate criteria, as it worded them, for the periodic review. -->
+
+## Decisions to review
+<!-- Optional, no label: the architecture reviewer's decisions to review, as it worded them, for the periodic review. -->

@@ -113,7 +113,7 @@ class NewMarkdownTest(unittest.TestCase):
                 self.assertEqual(hits(write(f"{CWD}/{path}", "# Notes\n")), [f"{path}: new doc file"])
 
     def test_a_new_markdown_file_in_an_allowed_place_does_not_fire(self):
-        for path in ("docs/x.md", "docs/architecture/decisions/2026-12-10-a-choice.md", "README.md", "src/README.md", "AGENTS.md",
+        for path in ("docs/x.md", "docs/architecture/a-choice.md", "README.md", "src/README.md", "AGENTS.md",
                      "CLAUDE.md", ".github/pull_request_template.md", "plugins/core/skills/ask/SKILL.md",
                      "plugins/core/agents/reviewer.md", "plugins/core/rules/shared-rules.md",
                      "plugins/core/templates/design/tests.md", ".claude/commands/go.md"):

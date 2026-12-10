@@ -1,1 +1,0 @@
-- 2026-12-01 The dev-journal plugin imports core's `repository.py`, a cycle between the two plugins, rather than a copy of it — all plugins load in place from one clone, and the module graph stays acyclic.

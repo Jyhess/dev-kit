@@ -84,7 +84,7 @@ Adapt the depth to the subject: a whole project or step goes through the three l
 
 ## Implementation with the reviewer
 
-Level 3 is led with the core agent `architecture-reviewer`, not the user: decide the technical choices yourself, then give the reviewer the subject (the ticket, the planned files, types, dependencies and tests), never your arguments. Answer its findings, two rounds at most; a disagreement left then escalates as the shared rules say (Architecture review): the user is asked only about one costly to undo or loosening a check, with both positions. The gate's summary, with the reviewer's verdicts and the decision log lines, goes into the ticket; the user validates nothing else at this level. Without the agent: a fresh sub-agent given `plugins/core/agents/architecture-reviewer.md`.
+Level 3 is led with the core agent `architecture-reviewer`, not the user: decide the technical choices yourself, then give the reviewer the subject (the ticket, the planned files, types, dependencies and tests), never your arguments. Answer its findings, two rounds at most; a disagreement left then escalates as the shared rules say (Architecture review): the user is asked only about one costly to undo or loosening a check, with both positions. The gate's summary, with the reviewer's verdicts and its decisions to review, goes into the ticket; the user validates nothing else at this level. Without the agent: a fresh sub-agent given `plugins/core/agents/architecture-reviewer.md`.
 
 ## Estimates
 

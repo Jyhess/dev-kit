@@ -1,1 +1,0 @@
-- 2026-11-30 The Linear queries report facts and the bug rule (label, date, citation) stays in `ticket_measures.py`, rather than in the query — the query reports, the measure decides.

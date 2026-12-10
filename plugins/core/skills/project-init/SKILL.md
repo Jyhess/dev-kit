@@ -76,4 +76,4 @@ Tell the user, in a few lines:
 - with auto-merge, what it merges by itself and what goes to review (dev-kit's `docs/auto-merge.md`), and that it acts from the first pull request opened after the workflow reaches the default branch;
 - with `architecture`, the components of the architecture file, and that a new component or dependency now fails until it is declared (an architecture change they approve);
 - the sections of `AGENTS.md` still to complete (marked "to be completed").
-- with `architecture`, `docs/architecture.md` to complete (components, rules) and its empty `## Review questions` section, which the `architecture-reviewer` agent answers with its generic questions until filled; architecture decisions go to `docs/architecture/decisions/`, one file each; an existing `docs/architecture/decisions.md` is split into it.
+- with `architecture`, `docs/architecture.md` to complete (components, rules) and its empty `## Review questions` section, which the `architecture-reviewer` agent answers with its generic questions until filled; decisions to review go in each PR's `## Decisions to review` section, not in the repository.

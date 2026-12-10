@@ -1,3 +1,0 @@
-# Architecture decisions
-
-One file per architecture decision, named `<YYYY-MM-DD>-<slug>.md` and holding one line: `- <YYYY-MM-DD> <choice>, rather than <rejected alternative> — <reason>`, at most 250 characters, followed by ` — contested: <the other position>` when the implementing agent and the reviewer still disagreed after two rounds. A decision is a choice between components the architecture file declares that a later agent would likely make otherwise, as the shared rules ("Architecture review") and the core agent `architecture-reviewer` ("Decision log") define it: most tasks add none, none adds more than one. The periodic review (`core:periodic-review`) settles the contested ones and removes those that are no decision.

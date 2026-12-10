@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
 """Gather the facts of a periodic review (skill core:periodic-review), run in the reviewed project.
 
-    python3 periodic_review.py collect [--repo .] [--decisions docs/architecture/decisions]
+    python3 periodic_review.py collect [--repo .]
     python3 periodic_review.py deferred < comment.md
 
 `collect` prints as JSON the period and what was added in it: the period starts at
 the commit of the latest `review/<YYYY-MM-DD>` tag (`since`, in UTC; no tag: the
-whole history, `since` null), and the tag to create today; the decision-log lines
-added since the tag, contested ones first; the `## Candidate criteria` items of the
-pull requests merged since then, read with `gh`.
+whole history, `since` null), and the tag to create today; the `## Decisions to review`
+and `## Candidate criteria` items of the pull requests merged since then, read with `gh`.
 
 `pr_limit_reached`: PR_LIMIT pull requests were read, older ones may be missing.
 
 `deferred` reads a previous report's decision comment on stdin and prints its
 deferred decisions; `check` fails on a line of it that looks like a decision but
 breaks the format, so that no deferred decision is lost. The comment holds one line per decision,
-`- <answer> | <kind> | <subject>`: answer `keep`, `undo <ticket>`, `ticket <ticket>`,
+`- <answer> | <kind> | <subject>`: answer `accept`, `ticket <ticket>`, `rule <ticket>`,
 `drop: <reason>` or `defer`; kind `architecture`, `decision`, `measure` or
 `candidate`. Other lines are free text.
 """
@@ -33,14 +32,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "templates" / "github-scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import github_api  # noqa: E402
-import decision_log  # noqa: E402
 import repository  # noqa: E402
-from pr_description import CANDIDATES, COMMENT, sections  # noqa: E402
+from pr_description import CANDIDATES, COMMENT, DECISIONS, sections  # noqa: E402
 
 TAG_PREFIX = "review/"
 PR_LIMIT = 1000  # merged pull requests read when the period is the whole history
-DECISION_LINE = re.compile(r"^- (keep|undo \S+|ticket \S+|drop: [^|]+|defer) \| "
+DECISION_LINE = re.compile(r"^- (accept|ticket \S+|rule \S+|drop: [^|]+|defer) \| "
                            r"(architecture|decision|measure|candidate) \| (.+)$")
+CONTESTED = "contested"  # marks a disagreement left after the dialogue (agent architecture-reviewer)
 LOOKS_LIKE_DECISION = re.compile(r"^- .*\|")
 
 
@@ -63,37 +62,39 @@ def previous_tag(repo: Path) -> str | None:
     return tags[0] if tags else None
 
 
-def added_decisions(repo: Path, tag: str | None, path: str) -> list[dict]:
-    """The decisions at HEAD that the tag's commit did not have (all without tag), contested first; a decision
-    rewritten or settled since is not added."""
-    base = decision_log.at(repo, tag, path) if tag else decision_log.Log()
-    prefix = len(decision_log.DECISION_PREFIX)
-    added = [{"line": line[prefix:].strip(), "contested": decision_log.CONTESTED in line}
-             for line in decision_log.added(base, decision_log.at(repo, "HEAD", path))]
-    return sorted(added, key=lambda d: not d["contested"])
-
-
-def candidate_criteria(prs: list[dict], since: datetime | None) -> list[dict]:
-    """The `## Candidate criteria` items of the pull requests merged after `since` (all without it)."""
+def section_items(prs: list[dict], since: datetime | None, title: str) -> list[dict]:
+    """The `- ` items of section `title` of the pull requests merged after `since` (all without it), by merge date."""
     found = []
     for pull in sorted(prs, key=lambda p: p["mergedAt"]):
         if since and utc(pull["mergedAt"]) <= since:
             continue
-        section = sections(COMMENT.sub("", (pull.get("body") or "").replace("\r\n", "\n"))).get(CANDIDATES, "")
-        criteria = [line[2:].strip() for line in section.splitlines() if line.startswith("- ")]
-        if criteria:
-            found.append({"pr": pull["number"], "url": pull["url"], "criteria": criteria})
+        section = sections(COMMENT.sub("", (pull.get("body") or "").replace("\r\n", "\n"))).get(title, "")
+        items = [line[2:].strip() for line in section.splitlines() if line.startswith("- ")]
+        if items:
+            found.append({"pr": pull["number"], "url": pull["url"], "items": items})
     return found
 
 
-def collect(repo: Path, decisions: str, github, now: datetime) -> dict:
+def candidate_criteria(prs: list[dict], since: datetime | None) -> list[dict]:
+    """The `## Candidate criteria` items of the pull requests merged after `since`."""
+    return [{"pr": f["pr"], "url": f["url"], "criteria": f["items"]} for f in section_items(prs, since, CANDIDATES)]
+
+
+def decisions_to_review(prs: list[dict], since: datetime | None) -> list[dict]:
+    """The `## Decisions to review` items of the pull requests merged after `since`, contested ones first."""
+    found = [{"line": line, "contested": CONTESTED in line, "pr": f["pr"], "url": f["url"]}
+             for f in section_items(prs, since, DECISIONS) for line in f["items"]]
+    return sorted(found, key=lambda d: not d["contested"])
+
+
+def collect(repo: Path, github, now: datetime) -> dict:
     tag = previous_tag(repo)
     since = utc(repository.run(repo, "log", "-1", "--format=%cI", tag, check=True).stdout.strip()) if tag else None
     today = TAG_PREFIX + now.astimezone().date().isoformat()
     prs = github.merged_prs(since)
     return {"previous_tag": tag, "since": since.isoformat() if since else None, "tag": today,
             "tag_exists": bool(repository.run(repo, "tag", "--list", today, check=True).stdout.strip()),
-            "decisions": added_decisions(repo, tag, decisions),
+            "decisions": decisions_to_review(prs, since),
             "candidate_criteria": candidate_criteria(prs, since), "pr_limit_reached": len(prs) >= PR_LIMIT}
 
 
@@ -117,7 +118,6 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     col = sub.add_parser("collect", help="the period and what was added in it, as JSON")
     col.add_argument("--repo", type=Path, default=Path.cwd())
-    col.add_argument("--decisions", default=decision_log.LOG, help="the decision log, relative to the repository")
     sub.add_parser("deferred", help="the deferred decisions of a decision comment read on stdin, as JSON")
     sub.add_parser("check", help="fail on a line of the decision comment read on stdin that breaks the format")
     args = parser.parse_args(argv)
@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(deferred(sys.stdin.read()), indent=1, ensure_ascii=False))
         return 0
     try:
-        facts = collect(args.repo, args.decisions, GitHub(args.repo), datetime.now(timezone.utc))
+        facts = collect(args.repo, GitHub(args.repo), datetime.now(timezone.utc))
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         sys.exit(str(exc))
     print(json.dumps(facts, indent=1, ensure_ascii=False))

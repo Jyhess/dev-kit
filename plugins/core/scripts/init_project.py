@@ -38,10 +38,8 @@ repository without code, such as a wiki: no Design section and no docs/design/ p
 entries or connector names the project uses and keeps, e.g. ["mcp__Claude_Browser"];
 the "linear" connector is kept when tracking is "linear"); architecture ({"stack": a key of init_architecture.STACKS,
 inferred from the project files when absent, and the stack's fields, given in the docstring of its class in
-init_architecture.py}: the architecture file, docs/architecture.md with an empty `## Review questions` section and the
-decision log docs/architecture/decisions/ (read by the core agent architecture-reviewer; a former single-file
-docs/architecture/decisions.md is split into it, its path rewritten in AGENTS.md and its merge=union line dropped),
-.github/scripts/architecture.py appended to verify, the Architecture section of AGENTS.md;
+init_architecture.py}: the architecture file, docs/architecture.md with an empty `## Review questions` section (read
+by the core agent architecture-reviewer), .github/scripts/architecture.py appended to verify, the Architecture section of AGENTS.md;
 a note and none of them when the stack's project or package is not found).
 """
 
@@ -67,7 +65,6 @@ MARKETPLACE = "jyhess"
 sys.path.insert(0, str(PLUGIN.parent / "dev-journal" / "scripts"))
 import dev_journal  # noqa: E402
 import local_config  # noqa: E402
-import decision_log  # noqa: E402
 import repository  # noqa: E402
 import init_architecture  # noqa: E402
 from init_files import (TEMPLATES, Change, copy_state, copy_templates, plan_copy, read_json, render,  # noqa: E402
@@ -106,13 +103,8 @@ LINEAR_CONNECTOR = "linear"  # connector name kept for projects tracked in Linea
 LANGUAGE_NAMES = {"fr": "French", "en": "English"}
 # Label prefix of the commands that start the program, e.g. "Launch (gui)" (shared rule "Manual checks").
 LAUNCH_LABEL = "Launch ("
-# What the core agent architecture-reviewer reads besides the architecture file: its review questions and the decision log.
+# What the core agent architecture-reviewer reads besides the architecture file: its review questions.
 ARCHITECTURE_DOCUMENT = "docs/architecture.md"
-DECISION_LOG = decision_log.LOG
-DECISION_LOG_README = f"{DECISION_LOG}/{decision_log.README}"
-# The former single-file decision log merged by union; one file per decision needs neither.
-OBSOLETE_ATTRIBUTES = ("# Every task appends to the decision log: keep the lines of both sides",
-                       f"{decision_log.LEGACY_LOG} merge=union")
 REVIEW_QUESTIONS = "## Review questions"
 INSTRUCTIONS = {
     "wiki_line": "\n- The wiki is in {wiki}.",
@@ -131,8 +123,8 @@ INSTRUCTIONS = {
                            "the slow dependencies (engine, UI, database, network) their component uses: the `slow` "
                            "ones of the architecture file. The architecture checks fail otherwise; see "
                            "`docs/design/tests.md`."),
-    "architecture_review": (f"- Responsibilities, rules and review questions: `{ARCHITECTURE_DOCUMENT}`; architecture "
-                            f"decisions: `{DECISION_LOG}/` (shared rules, Architecture review)."),
+    "architecture_review": (f"- Responsibilities, rules and review questions: `{ARCHITECTURE_DOCUMENT}` (shared rules, "
+                            "Architecture review)."),
     "architecture_cycles": ("- The allowed dependencies form no cycle between components: `.github/scripts/architecture.py` "
                             "fails on one that its architecture file does not admit as an `allowed cycle`."),
 }
@@ -325,15 +317,12 @@ def plan_agents_md(target: Path, answers: dict) -> tuple[list[Change], list[str]
     current = path.read_text(encoding="utf-8")
     remaining, removed, deviations = without_shared_copies(current, instruction_values(answers))
     remaining, launches = with_launch_lines(remaining, answers.get("commands") or {})
-    remaining, moved_log = with_decision_log_path(remaining)
     existing = sections(remaining)
     missing = [(title, text) for title, text in sections(wanted).items() if title not in existing]
-    if not missing and not removed and not launches and not moved_log:
+    if not missing and not removed and not launches:
         return [], deviations
     merged = remaining.rstrip("\n") + "\n" + "".join("\n" + text.rstrip("\n") + "\n" for _, text in missing)
     done = [f"remove the copies of the shared rules: {', '.join(removed)}"] if removed else []
-    if moved_log:
-        done.append(f"point to the decision log `{DECISION_LOG}/`")
     if launches:
         done.append(f"add to Commands: {', '.join(launches)}")
     if missing:
@@ -349,44 +338,18 @@ def plan_principles(target: Path, answers: dict) -> tuple[list[Change], list[str
 
 
 def plan_architecture_documents(target: Path, answers: dict) -> tuple[list[Change], list[str]]:
-    """The architecture document, with its review questions, and the decision log; existing files are kept."""
+    """The architecture document, with its review questions; an existing one is kept."""
     if not answers.get("architecture"):
         return [], []
     changes, notes = [], []
-    for relative, template in ((ARCHITECTURE_DOCUMENT, "architecture.md"), (DECISION_LOG_README, "decisions/README.md")):
-        path = target / relative
-        if not path.exists():
-            text = (TEMPLATES / "architecture" / template).read_text(encoding="utf-8")
-            changes.append(Change(f"create {relative}", write(path, text)))
     document = target / ARCHITECTURE_DOCUMENT
+    if not document.exists():
+        text = (TEMPLATES / "architecture" / "architecture.md").read_text(encoding="utf-8")
+        changes.append(Change(f"create {ARCHITECTURE_DOCUMENT}", write(document, text)))
     if document.is_file() and not re.search(rf"(?m)^{REVIEW_QUESTIONS}\s*$", document.read_text(encoding="utf-8")):
         notes.append(f"{ARCHITECTURE_DOCUMENT} has no `{REVIEW_QUESTIONS}` section: the architecture reviewer asks "
                      "its generic questions until one is added")
     return changes, notes
-
-
-def plan_decision_log_split(target: Path) -> list[Change]:
-    """A former single-file decision log split into one file per decision, its intro replaced by the README."""
-    legacy = target / decision_log.LEGACY_LOG
-    if not legacy.is_file():
-        return []
-    folder = target / DECISION_LOG
-    taken = {path.name for path in folder.glob("*")} if folder.is_dir() else set()
-    files = decision_log.split(legacy.read_text(encoding="utf-8"), taken)
-    readme = (TEMPLATES / "architecture" / "decisions" / decision_log.README).read_text(encoding="utf-8")
-    def do() -> None:
-        for name, text in files.items():
-            write(folder / name, text)()
-        if not (folder / decision_log.README).exists():
-            write(folder / decision_log.README, readme)()
-        legacy.unlink()
-    return [Change(f"split {decision_log.LEGACY_LOG} into {DECISION_LOG}/, one file per decision ({len(files)})", do)]
-
-
-def with_decision_log_path(text: str) -> tuple[str, bool]:
-    """AGENTS.md with the former single-file decision log's path replaced by the folder's."""
-    new = text.replace(f"`{decision_log.LEGACY_LOG}`", f"`{DECISION_LOG}/`")
-    return new, new != text
 
 
 def plan_claude_md(target: Path, answers: dict) -> list[Change]:
@@ -429,23 +392,17 @@ def line_present(line: str, current: list[str], attributes: bool) -> bool:
                and names <= attribute_names(other)[1] for other in current if other)
 
 
-def plan_lines(target: Path, filename: str, template: str, extra: str = "",
-               obsolete: tuple[str, ...] = ()) -> list[Change]:
+def plan_lines(target: Path, filename: str, template: str, extra: str = "") -> list[Change]:
     """Create the file from its template and extra lines, or add the lines it lacks under their comments.
 
     Missing `*` catch-all lines go at the top: later lines win, so after specific patterns
-    (`*.exe binary`) they would override them. The other lines are appended. The `obsolete` lines
-    a former template wrote are removed.
+    (`*.exe binary`) they would override them. The other lines are appended.
     """
     path = target / filename
     wanted = (TEMPLATES / template).read_text(encoding="utf-8") + extra
     if not path.exists():
         return [Change(f"create {filename}", write(path, wanted))]
     current = path.read_text(encoding="utf-8")
-    kept = [line for line in current.splitlines() if line.strip() not in obsolete]
-    dropped = [line.strip() for line in current.splitlines() if line.strip() in obsolete]
-    if dropped:
-        current = re.sub(r"\n{3,}", "\n\n", "\n".join(kept).strip("\n")) + "\n"
     have = [line.strip() for line in current.splitlines()]
     missing, top, lines, comment = [], [], [], None
     for line in wanted.splitlines():
@@ -457,15 +414,14 @@ def plan_lines(target: Path, filename: str, template: str, extra: str = "",
                 block.append(comment)
             missing.append(line)
             block.append(line)
-    if not missing and not dropped:
+    if not missing:
         return []
     merged = current.rstrip("\n")
     if lines:
         merged += "\n\n" + "\n".join(lines)
     if top:
         merged = "\n".join(top) + "\n\n" + merged
-    done = ([f"add {', '.join(missing)}"] if missing else []) + ([f"remove {', '.join(dropped)}"] if dropped else [])
-    return [Change(f"{filename}: {'; '.join(done)}", write(path, merged + "\n"))]
+    return [Change(f"{filename}: add {', '.join(missing)}", write(path, merged + "\n"))]
 
 
 def available_plugins() -> set[str]:
@@ -808,8 +764,7 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
     changes = (plan_git(target, answers) + agents_changes + principles_changes + document_changes
                + plan_claude_md(target, answers)
                + settings + glossary_changes
-               + plan_decision_log_split(target)
-               + plan_lines(target, ".gitattributes", "gitattributes", obsolete=OBSOLETE_ATTRIBUTES)
+               + plan_lines(target, ".gitattributes", "gitattributes")
                + plan_lines(target, ".gitignore", "gitignore", stack_gitignore(answers)
                             + (PYTHON_GITIGNORE if is_python(target, answers) else ""))
                + verification_changes + github_changes

@@ -12,8 +12,7 @@ sys.path.insert(0, str(ROOT / "plugins" / "core" / "scripts"))
 import templates_history  # noqa: E402
 
 # Templates project-init merges into an existing file, or writes once as a starting point the project fills.
-NOT_COPIED_WHOLE = {"AGENTS.md", "CLAUDE.md", "gitignore", "gitattributes", "architecture/architecture.md",
-                    "architecture/decisions/README.md"}
+NOT_COPIED_WHOLE = {"AGENTS.md", "CLAUDE.md", "gitignore", "gitattributes", "architecture/architecture.md"}
 
 
 class HistoryTest(unittest.TestCase):

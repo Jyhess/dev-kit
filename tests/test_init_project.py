@@ -832,13 +832,10 @@ class InitProjectTest(unittest.TestCase):
         self.assertNotIn("## Architecture", self.read("AGENTS.md"))
         self.assertNotIn("architecture.py", self.read(".githooks/pre-push"))
 
-    def test_architecture_gets_review_questions_and_a_decision_log(self):
+    def test_architecture_gets_review_questions(self):
         self.apply({**ANSWERS, "architecture": self.dotnet_project()})
         self.assertIn("\n## Review questions\n", self.read("docs/architecture.md"))
-        self.assertIn("contested", self.read("docs/architecture/decisions/README.md"))
-        agents = self.read("AGENTS.md")
-        self.assertIn("review questions: `docs/architecture.md`", agents)
-        self.assertIn("`docs/architecture/decisions/`", agents)
+        self.assertIn("review questions: `docs/architecture.md`", self.read("AGENTS.md"))
 
     def test_existing_architecture_document_is_kept_with_a_note_without_review_questions(self):
         answers = {**ANSWERS, "architecture": self.dotnet_project()}
@@ -848,33 +845,6 @@ class InitProjectTest(unittest.TestCase):
         self.apply(answers)
         self.assertEqual(self.read("docs/architecture.md"), "# Own architecture\n")
         self.assertTrue(any("no `## Review questions` section" in n for n in notes))
-        self.assertTrue((self.project / "docs" / "architecture" / "decisions" / "README.md").is_file())
-
-    def test_a_single_file_decision_log_is_split_one_file_per_decision(self):
-        answers = {**ANSWERS, "architecture": self.dotnet_project()}
-        log = self.project / "docs" / "architecture" / "decisions.md"
-        log.parent.mkdir(parents=True)
-        log.write_text("# Architecture decisions\n\nIntro.\n\n- 2026-12-01 Owner is A, rather than B — reason\n"
-                       "- 2026-12-01 Owner is A, rather than C — reason\n", encoding="utf-8")
-        (self.project / ".gitattributes").write_text(
-            "* text=auto\n\n# Every task appends to the decision log: keep the lines of both sides\n"
-            "docs/architecture/decisions.md merge=union\n\n*.png binary\n", encoding="utf-8")
-        (self.project / "AGENTS.md").write_text(
-            "# P\n\n## Architecture\n\n- Decisions: `docs/architecture/decisions.md`.\n", encoding="utf-8")
-        self.apply(answers)
-        self.assertFalse(log.exists())
-        folder = self.project / "docs" / "architecture" / "decisions"
-        self.assertEqual(sorted(p.name for p in folder.iterdir()),
-                         ["2026-12-01-owner-is-a-rather-than-b.md", "2026-12-01-owner-is-a-rather-than-c.md", "README.md"])
-        self.assertEqual(self.read("docs/architecture/decisions/2026-12-01-owner-is-a-rather-than-b.md"),
-                         "- 2026-12-01 Owner is A, rather than B — reason\n")
-        attributes = self.read(".gitattributes")
-        self.assertNotIn("merge=union", attributes)
-        self.assertNotIn("decision log", attributes)
-        self.assertIn("*.png binary", attributes)
-        self.assertIn("Decisions: `docs/architecture/decisions/`.", self.read("AGENTS.md"))
-        changes, _ = self.plan(answers)
-        self.assertFalse(any("decision" in c.description or "gitattributes" in c.description for c in changes))
 
     def test_no_architecture_answer_means_no_section(self):
         self.dotnet_project()

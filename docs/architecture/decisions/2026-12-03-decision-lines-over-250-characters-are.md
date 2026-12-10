@@ -1,1 +1,0 @@
-- 2026-12-03 Decision lines over 250 characters are refused at pre-push, rather than warned at commit like the Markdown budgets — the warnings on the logs' size were ignored.
