@@ -141,6 +141,7 @@ class GitHub:
 
     def __init__(self, repo: Path):
         self.repo = repo
+        self._has_issues: bool | None = None
 
     def _gh(self, *args) -> object:
         return github_api.gh(self.repo, *args)
@@ -175,6 +176,11 @@ class GitHub:
         return patch_signature(files or [])
 
     def issues_citing(self, ticket: str, since: str) -> list[dict]:
+        """Empty in a repository whose issues are disabled, where `gh issue list` fails (a Linear-tracked one)."""
+        if self._has_issues is None:
+            self._has_issues = self._gh("repo", "view", "--json", "hasIssuesEnabled")["hasIssuesEnabled"]
+        if not self._has_issues:
+            return []
         ref = f"#{ticket}" if ticket.isdigit() else ticket
         return self._gh("issue", "list", "--state", "all", "--limit", "100", "--search",
                         f'"{ref}" in:body created:>={since[:10]}', "--json", "number,body,labels,createdAt")
