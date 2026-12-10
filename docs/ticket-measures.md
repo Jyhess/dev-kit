@@ -19,7 +19,7 @@ Several sessions run in parallel, and the journal's hours mix them with the user
 | Measure | Source | What it tells |
 |---|---|---|
 | `quota_units` | transcripts of the ticket's sessions, weighted as in [token-usage.md](token-usage.md) | what the ticket cost |
-| `quota_units_per_point` | the same, divided by the points given with `--points` (Linear estimate; none in GitHub-tracked projects) | cost against the expected size: a rising trend hints that the code got harder to change |
+| `quota_units_per_point` | the same, divided by the ticket's points: those given with `--points`, else its Linear estimate read with `LINEAR_API_KEY` (none in GitHub-tracked projects) | cost against the expected size: a rising trend hints that the code got harder to change |
 | `user_interventions` | messages the user wrote in those sessions (a reminder alone, a notification, a message from another session excluded) and answers to questions | the user's attention, the key measure of autonomy |
 | `sessions` | transcripts that ran on the branch at least once | hand-overs and restarts |
 | `review_rounds` | submitted reviews of the PR | how much the review had to say |

@@ -105,6 +105,10 @@ RELATED = """query($team: String!, $number: Float!) {
   } }
 }""" % (ISSUE_FIELDS, ISSUE_FIELDS)
 
+ESTIMATE = """query($team: String!, $number: Float!) {
+  issues(filter: {team: {key: {eq: $team}}, number: {eq: $number}}) { nodes { estimate } }
+}"""
+
 CITING = """query($text: String!, $since: DateTimeOrDuration!, $after: String) {
   issues(first: 100, after: $after,
          filter: {createdAt: {gte: $since}, description: {containsIgnoreCase: $text}}) {
@@ -136,6 +140,13 @@ def linked_issues(post, identifier: str, since: str) -> list[dict]:
         if not page["pageInfo"]["hasNextPage"]:
             return list(found.values())
         after = page["pageInfo"]["endCursor"]
+
+
+def estimate(post, identifier: str) -> float | None:
+    """The estimate of `identifier`; None when it has none or Linear does not know it."""
+    team, number = identifier.rsplit("-", 1)
+    nodes = post(ESTIMATE, {"team": team, "number": float(number)})["issues"]["nodes"]
+    return nodes[0]["estimate"] if nodes else None
 
 
 def _record(node: dict, related: bool) -> dict:
