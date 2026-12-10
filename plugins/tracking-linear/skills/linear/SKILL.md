@@ -30,7 +30,7 @@ Git, pull request, provisional values and known limitations rules: the project's
 
 ## Implement a ticket
 
-1. Read the ticket (`get_issue`), its relations and the documentation page of its step. Check the Definition of Ready. If a criterion is ambiguous or contradicts the documentation, ask before coding (the shared `clarify` skill for anything substantial).
+1. Read the ticket (`get_issue`), its relations and the documentation page of its step. In the desktop app, name the session `<ID> <short title>` (`mcp__ccd_session_mgmt__set_session_title`, e.g. `KAT-1171 Laser accumulation`): the user cannot tell sessions apart by number. Check the Definition of Ready. If a criterion is ambiguous or contradicts the documentation, ask before coding (the shared `clarify` skill for anything substantial).
 2. Move the ticket to In Progress; its branch takes the name Linear gives (`gitBranchName`).
 3. Develop test-first, in the three commits of the shared rules: each automatable business criterion becomes a test, written first, in the lowest layer that can check it. Respect the technical criteria and the out of scope.
 4. Review the tests the ticket touches against `docs/design/tests.md`. Rebase, then run the project's verification: every automatable criterion passes.

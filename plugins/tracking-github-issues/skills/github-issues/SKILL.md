@@ -43,7 +43,7 @@ Task: `## Context`, `## To do` (checkboxes), `## Done when`.
 
 ## Implement an issue
 
-1. Read the issue (`gh issue view <n> --comments`). Check the Definition of Ready. If a criterion is ambiguous, ask before coding (the shared `clarify` skill for anything substantial).
+1. Read the issue (`gh issue view <n> --comments`). In the desktop app, name the session `#<n> <short title>` (`mcp__ccd_session_mgmt__set_session_title`): the user cannot tell sessions apart by number. Check the Definition of Ready. If a criterion is ambiguous, ask before coding (the shared `clarify` skill for anything substantial).
 2. Name the branch `<n>-<short-slug>`, unless the project's `AGENTS.md` says to commit on the default branch.
 3. Develop test-first, in the three commits of the shared rules: each automatable business criterion becomes a test, written first, in the lowest layer that can check it. Respect the technical criteria and the out of scope. An architecture change the issue does not list goes to the architecture reviewer first, as the shared rules say (Architecture review). Prove each regression test by seeing it fail with the defect it targets reintroduced.
 4. Review the tests the issue touches against `docs/design/tests.md`. Rebase, then run the project's verification: every automatable criterion passes.

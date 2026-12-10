@@ -42,7 +42,7 @@ Translate the headings for a French project (Objectif, Tickets, Sous-sessions ou
 
 ## Start a theme
 
-1. Read the item the user passes (a ticket with sub-tickets, a project) or ask for the theme. Read the parent and each ticket's state, order, dependencies and ready mark.
+1. Read the item the user passes (a ticket with sub-tickets, a project) or ask for the theme. Read the parent and each ticket's state, order, dependencies and ready mark. In the desktop app, name the pilot session `Pilot <ID> <short title>` (`mcp__ccd_session_mgmt__set_session_title`), not after the link it was given.
 2. Without a parent, propose one: title, goal, existing tickets to attach, new tickets to create, order and dependencies. Create or update it only after the user's agreement, with the tracking skill's templates.
 3. Then [start the next tickets](#start-the-next-tickets).
 
@@ -50,7 +50,7 @@ Translate the headings for a French project (Objectif, Tickets, Sous-sessions ou
 
 1. Count the free places: 4 minus the sub-sessions working or waiting for the user.
 2. Fill them with the tickets whose blockers are merged or have a branch or PR, in the order that minimises conflicts and rebases, never two that touch the same files: judge it from the tickets' contents and the open PRs' files (`gh pr diff <n> --name-only`). A ticket touching the files of a running one waits for that one's PR, not its merge (a merge does not wake the pilot). A ticket that fails the Definition of Ready can still be started: its sub-session clarifies it first.
-3. Start them at once, without submitting the list: asking to pilot a theme is asking for each of its tickets in its own session. One sub-session per ticket: `start_session` with `initiation: "user_asked"`, `context: "fresh"`, `use_worktree: true`, and a brief:
+3. Start them at once, without submitting the list: asking to pilot a theme is asking for each of its tickets in its own session. One sub-session per ticket: `start_session` with `initiation: "user_asked"`, `context: "fresh"`, `use_worktree: true`, `title: "<ID> <short ticket title>"`, and a brief:
    - the ticket's link and the project;
    - "Clarify it with `core:clarify` (levels 2 and 3) before implementing" when the Definition of Ready fails, else "The ticket is ready";
    - "Implement it with the `<tracking skill>` skill, up to the PR";
