@@ -1,0 +1,1 @@
+- 2026-12-01 Each stack of project-init is one class of `init_architecture.py`, rather than parallel tables keyed by stack in `init_project.py` — adding a stack touches one class; the copied template `architecture.py` keeps its tables.

@@ -28,7 +28,7 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 
 - A value the task does not give, with an effect the user sees in the product or its cost (threshold, duration, limit, count, price, text shown), gets a provisional one in a named constant or config entry; e.g. the delay before an unsaved draft is discarded.
 - List them under "Values to validate" in the draft PR, with the label `to acknowledge`, then ask the user about each: confirm, change, or defer. Confirmed or changed values go into the ticket and the code, and leave the list; a deferred one gets a ticket and stays listed; with none left, drop the label.
-- A technical value, forced by a library, protocol or format or already fixed by the repository, is a named constant the agent chooses, never asked about nor listed; e.g. a seed range of `range(2**31)` because the engines take an int32. It is an architecture decision only when a later agent could choose it again.
+- A technical value, forced by a library, protocol or format or already fixed by the repository, is a named constant the agent chooses, never asked about nor listed; e.g. a seed range of `range(2**31)` because the engines take an int32. It is no architecture decision.
 
 ## Known limitations
 
@@ -40,8 +40,8 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 ## Architecture review
 
 - A task that adds a file, a public type or a dependency between components, or moves code between components, calls the core agent `architecture-reviewer` (outside Claude Code: a fresh sub-agent given `plugins/core/agents/architecture-reviewer.md`) twice: on its approach before the prepare commit, and on the whole diff after the clean-up commit (Ticket work); give it the subject, never your arguments.
-- Answer its findings, two rounds at most; then a reversible disagreement follows its verdict and goes to the decision log marked `contested`; one costly to undo (file format, protocol, public split) or loosening a check stops the task and goes to the user.
-- An architecture decision is a choice between components (role owner, component, dependency, port, shared format, check) that a later agent reading the code and the architecture document would likely make otherwise; each is one line of the decision log (`docs/architecture/decisions.md` by default) in the task's commits, as `architecture-reviewer` words it; most tasks have none. A choice inside one component is no line, at most a code comment. A new rule goes to the architecture document with a check failing for every way to break it, or as a known limitation; its rejected alternative to the log. Settling, undoing or replacing a line rewrites or removes it.
+- Answer its findings, two rounds at most; then a reversible disagreement follows its verdict and goes to the decision log marked `contested`, folded into the task's one decision; one costly to undo (file format, protocol, public split) or loosening a check stops the task and goes to the user.
+- An architecture decision is a choice between components the architecture file declares (owner, dependency, port, shared format, check) a later agent would likely make otherwise; never tooling, hooks, CI, test selection, anything outside the declared components, nor a choice inside one component. Default none, one at most per task, as `architecture-reviewer` words it: one file of the decision log (`docs/architecture/decisions/` by default) in its commits. A new rule goes to the architecture document with a check failing for every way to break it, or as a known limitation; its rejected alternative to the log. Settling, undoing or replacing a decision rewrites or removes its file.
 - The reviewer's candidate criteria go, as it worded them, in the PR's `## Candidate criteria` section, which the periodic review reads.
 
 ## Manual checks

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gather the facts of a periodic review (skill core:periodic-review), run in the reviewed project.
 
-    python3 periodic_review.py collect [--repo .] [--decisions docs/architecture/decisions.md]
+    python3 periodic_review.py collect [--repo .] [--decisions docs/architecture/decisions]
     python3 periodic_review.py deferred < comment.md
 
 `collect` prints as JSON the period and what was added in it: the period starts at
@@ -38,7 +38,6 @@ import repository  # noqa: E402
 from pr_description import CANDIDATES, COMMENT, sections  # noqa: E402
 
 TAG_PREFIX = "review/"
-CONTESTED = "— contested:"
 PR_LIMIT = 1000  # merged pull requests read when the period is the whole history
 DECISION_LINE = re.compile(r"^- (keep|undo \S+|ticket \S+|drop: [^|]+|defer) \| "
                            r"(architecture|decision|measure|candidate) \| (.+)$")
@@ -65,14 +64,12 @@ def previous_tag(repo: Path) -> str | None:
 
 
 def added_decisions(repo: Path, tag: str | None, path: str) -> list[dict]:
-    """The decision lines at HEAD that the tag's commit did not have (all without tag), contested first; a line
-    whose `contested` part was removed is not added."""
-    def lines(ref: str) -> list[str]:
-        return [line[len(decision_log.DECISION_PREFIX):].strip() for line in decision_log.decision_lines_at(repo, ref, path)]
-    def choice(line: str) -> str:  # a contested line settled by a review is not a new decision
-        return line.split(CONTESTED)[0].strip()
-    before = {choice(line) for line in lines(tag)} if tag else set()
-    added = [{"line": line, "contested": CONTESTED in line} for line in lines("HEAD") if choice(line) not in before]
+    """The decisions at HEAD that the tag's commit did not have (all without tag), contested first; a decision
+    rewritten or settled since is not added."""
+    base = decision_log.at(repo, tag, path) if tag else decision_log.Log()
+    prefix = len(decision_log.DECISION_PREFIX)
+    added = [{"line": line[prefix:].strip(), "contested": decision_log.CONTESTED in line}
+             for line in decision_log.added(base, decision_log.at(repo, "HEAD", path))]
     return sorted(added, key=lambda d: not d["contested"])
 
 

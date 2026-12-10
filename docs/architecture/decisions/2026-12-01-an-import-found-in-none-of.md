@@ -1,0 +1,1 @@
+- 2026-12-01 An import found in none of its file's folders, or in two, fails `dependencies.py`, rather than being skipped — an arrow reached through another file's insert must not pass unseen.

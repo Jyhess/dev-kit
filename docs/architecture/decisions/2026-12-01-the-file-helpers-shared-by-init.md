@@ -1,0 +1,1 @@
+- 2026-12-01 The file helpers shared by `init_project.py` and `init_architecture.py` are in `init_files.py`, rather than imported lazily from `init_project.py` — no import cycle between the two.

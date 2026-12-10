@@ -1,0 +1,1 @@
+- 2026-12-01 `scripts/dependencies.py` applies the rules of `docs/architecture.json` through the template `architecture.py`, rather than its own copy — one implementation and one message per rule.

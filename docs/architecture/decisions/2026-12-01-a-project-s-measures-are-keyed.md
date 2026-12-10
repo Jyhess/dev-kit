@@ -1,0 +1,1 @@
+- 2026-12-01 A project's measures are keyed by the folder name of its main clone, rather than its origin name — the existing histories are keyed that way.

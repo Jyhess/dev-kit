@@ -1,0 +1,1 @@
+- 2026-12-01 The periodic review's mechanical steps are the tested script `periodic_review.py`, rather than steps of the skill — a wrong date or a missed line would only show as a quietly incomplete report.
