@@ -1,1 +1,0 @@
-- 2026-12-01 The template `structure.py` keeps its own git call, rather than importing `repository.py` — the template is copied into projects without dev-kit's modules.

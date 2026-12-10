@@ -14,7 +14,7 @@ Once the `<!-- -->` comments are removed (the template's guidance lives in them)
 | `## Manual checks` | optional, label `to test` |
 | `## Values to validate`, `## Assumptions`, `## Known limitations` | optional, label `to acknowledge` |
 | `## Architecture changes` | optional, label `to review`; required when the diff has a structural change (below) |
-| `## Candidate criteria` | optional, no label: the architecture reviewer's candidate criteria, read by `core:periodic-review` |
+| `## Candidate criteria`, `## Decisions to review` | optional, no label: the architecture reviewer's candidate criteria and decisions to review, read by `core:periodic-review` |
 | Placeholders | outside code, a line made only of `TODO`, `TBD`, `...` or `…`, or `<n>`, `<ID>`, `<…>`, `<reason>` fails |
 
 An optional section that does not apply is deleted, heading included: present, it must have content (not N/A). A `[manual]` / `[manuel]` marker anywhere outside code also gives `to test`. Headings are in English in every project, case-insensitive; other sections are free. Headings inside code fences do not count.

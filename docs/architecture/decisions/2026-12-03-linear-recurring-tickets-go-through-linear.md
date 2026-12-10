@@ -1,1 +1,0 @@
-- 2026-12-03 Linear recurring tickets go through Linear's undocumented GraphQL in `linear_recurring.py`, each update read back and compared, rather than left manual — no documented API exposes them, and an undocumented call must not fail silently.

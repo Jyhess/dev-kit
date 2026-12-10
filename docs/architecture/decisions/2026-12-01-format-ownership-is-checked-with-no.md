@@ -1,1 +1,0 @@
-- 2026-12-01 Format ownership is checked with no exception list, rather than with allowed second readers — a second reader goes through the owner's functions.

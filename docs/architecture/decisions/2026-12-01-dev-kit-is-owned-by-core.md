@@ -1,1 +1,0 @@
-- 2026-12-01 `~/.dev-kit/` is owned by core's `local_config.py`, rather than by the install scripts — core skills read its `root`.

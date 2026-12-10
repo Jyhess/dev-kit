@@ -1,1 +1,0 @@
-- 2026-12-01 Deferred decisions travel in the review issue's decision comment, rather than in a state file — the tracker comment is the only state shared between two reviews.

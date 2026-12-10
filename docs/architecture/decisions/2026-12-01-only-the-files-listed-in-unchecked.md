@@ -1,1 +1,0 @@
-- 2026-12-01 Only the files listed in `unchecked_inserts` skip their unreadable `sys.path.insert` targets, rather than any unreadable one — a loosening shows in the declaration.

@@ -18,7 +18,7 @@ A description passes when, once its <!-- comments --> are removed:
   results may say `N/A: <reason>` (at least two words);
 - every optional section present (`## Manual checks`, `## Values to validate`,
   `## Assumptions`, `## Known limitations`, `## Architecture changes`,
-  `## Candidate criteria`, which sets no label) has content:
+  `## Candidate criteria` and `## Decisions to review`, which set no label) has content:
   an optional section that does not apply is deleted, heading included;
 - no placeholder is left outside code: a line made only of TODO, TBD, ... or …, or
   <n>, <ID>, <…>, <reason>;
@@ -58,7 +58,8 @@ ARCHITECTURE = "Architecture changes"
 OPTIONAL = {"Manual checks": TO_TEST, "Values to validate": TO_ACKNOWLEDGE, "Assumptions": TO_ACKNOWLEDGE,
             "Known limitations": TO_ACKNOWLEDGE, ARCHITECTURE: TO_REVIEW}
 CANDIDATES = "Candidate criteria"  # read by core:periodic-review
-UNLABELLED = (CANDIDATES,)  # optional sections that set no label: checked like OPTIONAL, never hold the merge
+DECISIONS = "Decisions to review"  # read by core:periodic-review
+UNLABELLED = (CANDIDATES, DECISIONS)  # optional sections that set no label: checked like OPTIONAL, never hold the merge
 NA_ALLOWED = {"Test results"}
 
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)

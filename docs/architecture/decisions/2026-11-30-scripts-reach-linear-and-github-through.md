@@ -1,1 +1,0 @@
-- 2026-11-30 Scripts reach Linear and GitHub through one client each, `linear_api.py` in the Linear plugin and `github_api.py` in core, rather than their own calls — one place for the key, the timeout and the errors.
