@@ -4,8 +4,5 @@
 .githooks/* text eol=lf
 *.sh text eol=lf
 
-# Every task appends to the decision log: keep the lines of both sides
-docs/architecture/decisions.md merge=union
-
 *.png binary
 *.jpg binary

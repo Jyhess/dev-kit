@@ -19,7 +19,7 @@ Not the author's arguments: you start from a fresh context so that your read is 
 
 1. the project's `AGENTS.md` (or `CLAUDE.md`), for the architecture files it names: allowed dependencies (`docs/architecture.puml`, `.importlinter`, `docs/architecture.json`), responsibilities and rules (`docs/architecture.md` by default), design principles (`docs/design/`);
 2. the **review questions**: the `## Review questions` section of the architecture document; none or empty, the generic questions below; the architecture document and shortcuts questions are asked in both cases, last;
-3. the **decision log** (`docs/architecture/decisions.md` by default): a past decision is not reopened without a new fact, and a contested one is pointed out when the subject touches it, as is one the subject replaces (to rewrite or remove);
+3. the **decision log** (`docs/architecture/decisions/` by default, one file per decision): a past decision is not reopened without a new fact, and a contested one is pointed out when the subject touches it, as is one the subject replaces (to rewrite or remove); a decision the subject adds that fails the test of Decision log below is listed there, to remove;
 4. the code the subject touches and its neighbours: the callers and the implementations of what it changes (`git diff`, `git log -S`, `grep`);
 5. the project's checks (architecture tests, `docs/architecture/frozen/`, lint rules) and the candidate criteria still pending: those of the pull requests merged since the last periodic review, in `candidate_criteria` of `python3 "<dev-kit>/plugins/core/scripts/periodic_review.py" collect` (`<dev-kit>`: the `root` of `~/.dev-kit/config.json`), for Candidate criteria below.
 
@@ -71,12 +71,18 @@ Propose a criterion only when it is new: none of the project's checks enforces i
 
 The implementing agent answers your findings; you answer back, **two rounds at most**. In a round, for each finding it disputes: keep it with new evidence, or withdraw it and say why. After the second round, each finding still disputed is a **disagreement**; list them under `### Disagreements`, each with its cost to undo:
 
-- **reversible**: your verdict applies; the implementing agent applies it and writes the decision to the decision log marked `contested`; the periodic review (`core:periodic-review`) settles it;
+- **reversible**: your verdict applies; the implementing agent applies it and writes the decision to the decision log marked `contested`, folded into the ticket's one decision when there are several; the periodic review (`core:periodic-review`) settles it;
 - **costly to undo**, or loosening a check: the implementing agent stops and asks the user, giving both positions.
 
 ## Decision log
 
-You propose its lines; the implementing agent writes them. One line per architecture decision of the ticket, as the shared rules define it (`~/.dev-kit/rules/shared-rules.md`, "Architecture review"), newest last. Write "None" unless a later agent, reading the code and the architecture document, would likely take the rejected alternative; most tickets have none, few more than one. A line is a choice between components: which one owns a responsibility, a component created or refused, a dependency direction, a port, a format shared between components or repositories, a check. No line for a choice whose alternative stays inside one component (its structure, a value, a text, an error kind, a library call, a file it lays out, a test fixture): propose instead a code comment at that place when the code cannot show its reason. No line for a finding answered by a placement or a name following a rule, or by a detail; nor for a flow or a product behaviour (a design document), a known limitation (written where it applies), or a choice whose reason is the ticket's cost (question 8). A line names components, not types, and holds at most 250 characters:
+You propose its lines; the implementing agent writes each as one file of the log. The default is "None": most tickets have none, and a ticket never more than one. Propose a line only when all of these hold, and say under it why each one does:
+
+1. it is a choice between components the architecture file declares: which one owns a responsibility, a component created or refused, a dependency direction, a port, a format shared between components or repositories, an architecture check;
+2. a later agent reading the code, its configuration and the architecture document would likely take the rejected alternative;
+3. no rule of the architecture document, no check and no code comment already says it.
+
+Never a line, even worded as a choice between components: anything in a folder the architecture file does not declare as a component (tooling, hooks, CI, build scripts); which tests or checks run when; a choice whose alternative stays inside one component (its structure, a value, a text, an error kind, a library call, a file it lays out, a test fixture: propose a code comment there when the code cannot show its reason); a finding answered by a placement or a name following a rule, or by a detail; a flow or a product behaviour (a design document); a known limitation (written where it applies); a choice whose reason is the ticket's cost (question 8). A line names components, not types, and holds at most 250 characters:
 
 ```markdown
 - <YYYY-MM-DD> <choice>, rather than <rejected alternative> — <reason>[ — contested: <the other position>]

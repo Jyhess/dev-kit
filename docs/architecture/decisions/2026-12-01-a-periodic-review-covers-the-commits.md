@@ -1,0 +1,1 @@
+- 2026-12-01 A periodic review covers the commits since the git tag `review/<date>`, rather than a date kept in the tracker — the repository holds the review's position, whatever the tracker.

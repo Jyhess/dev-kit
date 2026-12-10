@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins" / "core" / "scripts"))
 import periodic_review as pr  # noqa: E402
 
-LOG = "docs/architecture/decisions.md"
+LOG = "docs/architecture/decisions"
 HEADER = "# Architecture decisions\n\nOne line per decision: date, choice, reason.\n\n"
 
 
@@ -24,10 +24,20 @@ def git(repo, *args, date="2026-11-20T10:00:00+01:00"):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, env=env).stdout
 
 
-def commit_log(repo, lines, date):
-    path = Path(repo) / LOG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(HEADER + "".join(f"- {line}\n" for line in lines), encoding="utf-8")
+def commit_log(repo, lines, date, legacy=False):
+    """The log holding `lines`, one file per decision (`legacy`: the former single file)."""
+    folder = Path(repo) / LOG
+    for path in folder.glob("*.md"):
+        path.unlink()
+    text = HEADER + "".join(f"- {line}\n" for line in lines)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    if legacy:
+        folder.with_suffix(".md").write_text(text, encoding="utf-8")
+    else:
+        folder.with_suffix(".md").unlink(missing_ok=True)
+        folder.mkdir(exist_ok=True)
+        for name, decision in pr.decision_log.split(text).items():
+            (folder / name).write_text(decision, encoding="utf-8")
     git(repo, "add", ".", date=date)
     git(repo, "commit", "-q", "-m", "log", date=date)
 
@@ -81,6 +91,15 @@ class PeriodTest(unittest.TestCase):
         commit_log(self.repo, ["2026-11-02 Disputed choice — a reason"], "2026-11-21T10:00:00+01:00")
         facts = pr.collect(self.repo, LOG, FakeGitHub([]), datetime(2026, 12, 1, tzinfo=timezone.utc))
         self.assertEqual(facts["decisions"], [])
+
+    def test_a_tag_before_the_split_of_the_former_single_file_compares_the_choices(self):
+        commit_log(self.repo, ["2026-11-02 Disputed choice — a reason — contested: the other way"],
+                   "2026-11-02T10:00:00+01:00", legacy=True)
+        git(self.repo, "tag", "review/2026-11-10")
+        commit_log(self.repo, ["2026-11-02 Disputed choice — a reason", "2026-11-20 New choice — a reason"],
+                   "2026-11-21T10:00:00+01:00")
+        facts = pr.collect(self.repo, LOG, FakeGitHub([]), datetime(2026, 12, 1, tzinfo=timezone.utc))
+        self.assertEqual([d["line"] for d in facts["decisions"]], ["2026-11-20 New choice — a reason"])
 
     def test_a_missing_decision_log_gives_no_decision(self):
         facts = pr.collect(self.repo, "docs/none.md", FakeGitHub([]), datetime(2026, 12, 1, tzinfo=timezone.utc))

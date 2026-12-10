@@ -11,7 +11,7 @@ The user does not follow tickets one by one: this review shows them, once per pe
 
 ## 1. Gather the facts
 
-1. Read the project's `AGENTS.md`: its tracker and tracking skill ("Documentation and tracking"), its default branch, its decision log (`docs/architecture/decisions.md` by default), its architecture checks.
+1. Read the project's `AGENTS.md`: its tracker and tracking skill ("Documentation and tracking"), its default branch, its decision log (`docs/architecture/decisions/` by default, one file per decision), its architecture checks.
 2. Update the default branch (`git fetch`, then `git pull --rebase --autostash` on it) and run:
 
    ```sh

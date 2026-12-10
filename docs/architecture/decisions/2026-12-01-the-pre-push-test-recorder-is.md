@@ -1,0 +1,1 @@
+- 2026-12-01 The pre-push test recorder is `record_tests.py` of the dev-journal plugin, rather than part of `ticket_measures.py` — the dev-journal plugin owns the measures history.

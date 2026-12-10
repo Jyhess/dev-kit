@@ -8,7 +8,7 @@ REFS="$(if [ -n "$1" ]; then cat; fi)"
 # Private words (dev-journal/private-words, shared, and the git-ignored .private-words of the main clone) in the
 # pushed commits; nothing to check without them, as in CI.
 printf '%s\n' "$REFS" | python3 plugins/core/scripts/private_words.py ${1:+--stdin-refs --remote $1}
-# Decision-log lines the branch removed and a rebase brought back (merge=union), or adds too long.
+# Decision-log files misnamed or not holding one decision, more than one decision added, or one too long.
 printf '%s\n' "$REFS" | python3 plugins/core/scripts/decision_log_check.py ${1:+--stdin-refs}
 # Conflict markers committed by a merge, a rebase or a stash pop.
 if git grep -n -I -E '^(<<<<<<<|>>>>>>>)( |$)' HEAD; then

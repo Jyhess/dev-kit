@@ -13,7 +13,7 @@ import templates_history  # noqa: E402
 
 # Templates project-init merges into an existing file, or writes once as a starting point the project fills.
 NOT_COPIED_WHOLE = {"AGENTS.md", "CLAUDE.md", "gitignore", "gitattributes", "architecture/architecture.md",
-                    "architecture/decisions.md"}
+                    "architecture/decisions/README.md"}
 
 
 class HistoryTest(unittest.TestCase):

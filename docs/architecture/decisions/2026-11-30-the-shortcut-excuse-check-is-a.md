@@ -1,0 +1,1 @@
+- 2026-11-30 The shortcut-excuse check is a non-blocking PostToolUse hook of the core plugin, rather than a written rule — a rule held by a reminder does not hold: the agent is told at the edit, without being stopped.
