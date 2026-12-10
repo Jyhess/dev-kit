@@ -93,12 +93,15 @@ class FakeGitHub:
 class FakeLinear:
     """The Linear issues linked to each ticket, as `linear_api.linked_issues` gives them; None: no key."""
 
-    def __init__(self, linked=None):
-        self.linked, self.asked = linked, []
+    def __init__(self, linked=None, estimates=None):
+        self.linked, self.asked, self.estimates = linked, [], estimates or {}
 
     def linked_issues(self, ticket, since):
         self.asked.append(ticket)
         return None if self.linked is None else self.linked.get(ticket, [])
+
+    def estimate(self, ticket):
+        return self.estimates.get(ticket)
 
 
 def linear_issue(identifier, related=False, description="", labels=("Bug",), created="2026-12-01T00:00:00.000Z"):
@@ -212,6 +215,13 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(rows[0]["bugs_after_merge"], 0)  # merged before the refresh window
         self.assertEqual(rows[1]["bugs_after_merge"], 1)
         self.assertEqual(rows[1]["quota_units_per_point"], 500)
+
+    def test_a_linear_ticket_gets_its_points_from_its_estimate_once_it_has_one_and_given_points_win(self):
+        prs = [pr(42, branch="abc-12-x", closing=None), pr(43, branch="abc-13-x", closing=None)]
+        self.update(FakeGitHub(prs), linear=FakeLinear({}, {"ABC-13": 2}))
+        self.assertEqual([r["points"] for r in tm.read_rows(self.history)], [None, 2])
+        self.update(FakeGitHub(prs), {"ABC-13": 5}, linear=FakeLinear({}, {"ABC-12": 3, "ABC-13": 2}))
+        self.assertEqual([r["points"] for r in tm.read_rows(self.history)], [3, 5])
 
 
 class LinearTest(unittest.TestCase):

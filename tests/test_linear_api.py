@@ -76,5 +76,16 @@ class LinkedIssuesTest(unittest.TestCase):
         self.assertEqual([(i["identifier"], i["related"]) for i in found], [("ABC-22", False)])
 
 
+class EstimateTest(unittest.TestCase):
+    def test_the_estimate_of_a_known_ticket_and_none_for_an_unknown_one(self):
+        def post(query, variables):
+            self.assertEqual((variables["team"], variables["number"]), ("ABC", 12))
+            return {"issues": {"nodes": nodes}}
+        nodes = [{"estimate": 3}]
+        self.assertEqual(linear_api.estimate(post, "ABC-12"), 3)
+        nodes = []
+        self.assertIsNone(linear_api.estimate(post, "ABC-12"))
+
+
 if __name__ == "__main__":
     unittest.main()

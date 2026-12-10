@@ -201,6 +201,10 @@ class Linear:
             self.warned = True
         return None
 
+    def estimate(self, ticket: str) -> float | None:
+        """The ticket's points; None without a key or an estimate."""
+        return linear_api.estimate(self.post, ticket) if self.post else None
+
 
 def count_tests(repo: Path, sha: str) -> dict[str, int] | None:
     """Test functions per layer (the folder under the tests folder) in commit `sha`; None when it is not here."""
@@ -350,7 +354,15 @@ def write_rows(path: Path, rows: list[dict]) -> None:
 
 def update(history: Path, github, linear, repo: Path, sessions_root: Path, points: dict[str, float], limit: int,
            today: datetime) -> list[dict]:
-    """Add the merged PRs missing from the history, refresh recent bugs and the given points; the new rows."""
+    """Add the merged PRs missing from the history, refresh recent bugs and the points; the new rows.
+
+    A ticket's points are the given ones, else its Linear estimate, read until the row has some.
+    """
+    def points_of(ticket: str) -> float | None:
+        if ticket in points:
+            return points[ticket]
+        return linear.estimate(ticket) if is_linear_ticket(ticket) else None
+
     rows = read_rows(history)
     known = {r["pr"] for r in rows}
     missing = [pr for pr in github.merged_prs(limit) if pr["number"] not in known]
@@ -362,13 +374,13 @@ def update(history: Path, github, linear, repo: Path, sessions_root: Path, point
         for pr in missing:
             sha = (pr.get("mergeCommit") or {}).get("oid")
             added.append(measure(pr, by_branch.get(pr["headRefName"], []), github, linear, runs,
-                                 count_tests(repo, sha) if sha else None, points.get(ticket_of(pr))))
+                                 count_tests(repo, sha) if sha else None, points_of(ticket_of(pr))))
     recent = (today - timedelta(days=BUG_REFRESH_DAYS)).isoformat()
     for row in rows:
         if row["merged"] >= recent:
             refresh_bugs(row, github, linear)
-        if row["ticket"] in points:
-            row["points"] = points[row["ticket"]]
+        if row["ticket"] in points or row.get("points") is None:
+            row["points"] = points_of(row["ticket"])
             units = row.get("quota_units")
             row["quota_units_per_point"] = round(units / row["points"]) if row["points"] and units else None
     write_rows(history, rows + added)
