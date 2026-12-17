@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
@@ -35,6 +36,19 @@ def output(folder: Path, *args: str, timeout: float = TIMEOUT_S) -> str | None:
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
     return result.stdout if result.returncode == 0 else None
+
+
+def latest_tag(folder: Path, prefix: str) -> tuple[str, datetime] | None:
+    """The last tag named `<prefix><YYYY-MM-DD>` and its commit's date in UTC; None without one; raises like `run`."""
+    tags = run(folder, "tag", "--list", prefix + "*", "--sort=-refname", check=True).stdout.split()
+    if not tags:
+        return None
+    date = run(folder, "log", "-1", "--format=%cI", tags[0], check=True).stdout.strip()
+    return tags[0], datetime.fromisoformat(date).astimezone(timezone.utc)
+
+
+def tag_exists(folder: Path, tag: str) -> bool:
+    return bool(run(folder, "tag", "--list", tag, check=True).stdout.strip())
 
 
 def default_branch(folder: Path, timeout: float = TIMEOUT_S) -> str | None:

@@ -31,48 +31,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "templates" / "github-scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import github_api  # noqa: E402
 import repository  # noqa: E402
-from pr_description import CANDIDATES, COMMENT, DECISIONS, sections  # noqa: E402
+from merged_pulls import PR_LIMIT, GitHub, section_items  # noqa: E402
+from pr_description import CANDIDATES, DECISIONS  # noqa: E402
 
 TAG_PREFIX = "review/"
-PR_LIMIT = 1000  # merged pull requests read when the period is the whole history
 DECISION_LINE = re.compile(r"^- (accept|ticket \S+|rule \S+|drop: [^|]+|defer) \| "
                            r"(architecture|decision|measure|candidate) \| (.+)$")
 CONTESTED = "contested"  # marks a disagreement left after the dialogue (agent architecture-reviewer)
 LOOKS_LIKE_DECISION = re.compile(r"^- .*\|")
-
-
-class GitHub:
-    def __init__(self, repo: Path):
-        self.repo = repo
-
-    def merged_prs(self, since: datetime | None) -> list[dict]:
-        search = ["--search", f"merged:>={since.date().isoformat()}"] if since else []
-        return github_api.gh(self.repo, "pr", "list", "--state", "merged", "--limit", str(PR_LIMIT),
-                             "--json", "number,url,mergedAt,body", *search)
-
-
-def utc(text: str) -> datetime:
-    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc)
-
-
-def previous_tag(repo: Path) -> str | None:
-    tags = repository.run(repo, "tag", "--list", TAG_PREFIX + "*", "--sort=-refname", check=True).stdout.split()
-    return tags[0] if tags else None
-
-
-def section_items(prs: list[dict], since: datetime | None, title: str) -> list[dict]:
-    """The `- ` items of section `title` of the pull requests merged after `since` (all without it), by merge date."""
-    found = []
-    for pull in sorted(prs, key=lambda p: p["mergedAt"]):
-        if since and utc(pull["mergedAt"]) <= since:
-            continue
-        section = sections(COMMENT.sub("", (pull.get("body") or "").replace("\r\n", "\n"))).get(title, "")
-        items = [line[2:].strip() for line in section.splitlines() if line.startswith("- ")]
-        if items:
-            found.append({"pr": pull["number"], "url": pull["url"], "items": items})
-    return found
 
 
 def candidate_criteria(prs: list[dict], since: datetime | None) -> list[dict]:
@@ -88,12 +55,11 @@ def decisions_to_review(prs: list[dict], since: datetime | None) -> list[dict]:
 
 
 def collect(repo: Path, github, now: datetime) -> dict:
-    tag = previous_tag(repo)
-    since = utc(repository.run(repo, "log", "-1", "--format=%cI", tag, check=True).stdout.strip()) if tag else None
+    tag, since = repository.latest_tag(repo, TAG_PREFIX) or (None, None)
     today = TAG_PREFIX + now.astimezone().date().isoformat()
     prs = github.merged_prs(since)
     return {"previous_tag": tag, "since": since.isoformat() if since else None, "tag": today,
-            "tag_exists": bool(repository.run(repo, "tag", "--list", today, check=True).stdout.strip()),
+            "tag_exists": repository.tag_exists(repo, today),
             "decisions": decisions_to_review(prs, since),
             "candidate_criteria": candidate_criteria(prs, since), "pr_limit_reached": len(prs) >= PR_LIMIT}
 
