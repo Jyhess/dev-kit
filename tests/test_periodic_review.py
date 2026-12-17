@@ -76,6 +76,11 @@ class CandidateCriteriaTest(unittest.TestCase):
             "Does a script state its role? — automatable: no, it needs reading",
             "Is each constant one meaning? — automatable: no"]}])
 
+    def test_numbered_and_starred_items_are_read_too(self):
+        body = "## Candidate criteria\n1. First question?\n* Second question?\n"
+        self.assertEqual(pr.candidate_criteria([pull(6, "2026-11-12T08:00:00Z", body)], None)[0]["criteria"],
+                         ["First question?", "Second question?"])
+
     def test_a_pr_without_the_section_or_body_gives_nothing(self):
         prs = [pull(4, "2026-11-12T08:00:00Z", "Fixes #4\n\n## What was done\nX.\n"), pull(5, "2026-11-12T08:00:00Z", None)]
         self.assertEqual(pr.candidate_criteria(prs, None), [])
