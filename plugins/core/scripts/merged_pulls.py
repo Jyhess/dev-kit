@@ -7,6 +7,7 @@ Shared by the scripts that gather what merged pull requests left for the user to
 
 from __future__ import annotations
 
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,7 @@ import github_api  # noqa: E402
 from pr_description import COMMENT, sections  # noqa: E402
 
 PR_LIMIT = 1000  # merged pull requests read when the period is the whole history
+ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(.*\S)")
 
 
 class GitHub:
@@ -50,4 +52,20 @@ def section_items(prs: list[dict], since: datetime | None, title: str) -> list[d
         items = [line[2:].strip() for line in section_text(pull, title).splitlines() if line.startswith("- ")]
         if items:
             found.append({"pr": pull["number"], "url": pull["url"], "items": items})
+    return found
+
+
+def entries(text: str) -> list[str]:
+    """The list items of a section (`-`, `*`, `+` or numbered, checkboxes stripped); without any, its whole text."""
+    items = [match.group(1) for match in map(ITEM.match, text.splitlines()) if match]
+    return items or ([text.strip()] if text.strip() else [])
+
+
+def section_texts(prs: list[dict], since: datetime | None, title: str) -> list[dict]:
+    """The whole section `title` of the pull requests merged after `since` that have it, by merge date."""
+    found = []
+    for pull in merged_after(prs, since):
+        text = section_text(pull, title)
+        if text:
+            found.append({"pr": pull["number"], "url": pull["url"], "text": text})
     return found

@@ -11,7 +11,7 @@ TEMPLATES = ROOT / "plugins" / "core" / "templates"
 sys.path.insert(0, str(TEMPLATES / "github-scripts"))
 import auto_merge  # noqa: E402
 import pr_description  # noqa: E402
-from auto_merge import FileChange, Hunk  # noqa: E402
+from auto_merge import FileChange  # noqa: E402
 
 
 def reasons(*files, config=None):
@@ -29,59 +29,25 @@ def decide(*files, body=BODY, pr=None):
     return auto_merge.decide(pr or pull_request(), "owner/repo", list(files), pr_description.check(body), {})
 
 
-def changed(path, removed=(), added=(), status="M"):
-    return FileChange(path, status, [Hunk(list(removed), list(added))])
+def changed(path, added=(), status="M"):
+    return FileChange(path, status, list(added))
 
 
 class FileRulesTest(unittest.TestCase):
-    def test_source_changes_pass(self):
-        self.assertEqual(reasons(changed("src/app.py", ["x = 1"], ["x = 2"]), changed("src/new.py", status="A")), [])
+    def test_source_test_and_markdown_changes_pass(self):
+        self.assertEqual(reasons(changed("src/app.py", ["x = 2"]), changed("tests/test_app.py", ["assert 2"]),
+                                 changed("README.md", ["Changed text."]), changed("tests/data/image.png")), [])
 
-    def test_lines_added_to_tests_and_markdown_pass(self):
-        self.assertEqual(reasons(changed("tests/test_app.py", [], ["def test_more(): pass"]),
-                                 changed("README.md", [], ["New paragraph."])), [])
+    def test_deleted_files_pass_outside_the_reviewed_paths(self):
+        self.assertEqual(reasons(changed("src/old.py", status="D"), changed("tests/test_old.py", status="D"),
+                                 changed("src/link", status="T")), [])
 
-    def test_changed_test_line_goes_to_review(self):
-        self.assertEqual(reasons(changed("tests/test_app.py", ["assert x == 1"], ["assert x"])),
-                         ["tests/test_app.py: existing lines of a test file removed or changed"])
-
-    def test_removed_test_line_goes_to_review(self):
-        self.assertTrue(reasons(changed("app_test.go", ["\tcheck(t)"], [])))
-
-    def test_changed_markdown_line_goes_to_review(self):
-        self.assertEqual(reasons(changed("docs/rules.md", ["Ten points."], ["Five points."])),
-                         ["docs/rules.md: existing lines of a Markdown file removed or changed"])
-
-    def test_whole_comment_line_changes_pass(self):
-        for old, new in (("# old", "# new"), ("  // old", "  // new"), ("/// old", "/// new"),
-                         ("/* old", "/* new"), (" * old", " * new"), (" */", " */")):
-            with self.subTest(old=old):
-                self.assertEqual(reasons(changed("tests/test_app.py", [old], [new])), [])
-
-    def test_comment_replaced_by_more_comments_and_code_passes(self):
-        self.assertEqual(reasons(changed("FooTest.cs", ["// old"], ["// new", "// more", "Assert.True(x);"])), [])
-
-    def test_comment_replaced_by_code_goes_to_review(self):
-        self.assertTrue(reasons(changed("tests/test_app.py", ["# assert later"], ["assert x"])))
-
-    def test_code_replaced_by_comment_goes_to_review(self):
-        self.assertTrue(reasons(changed("tests/test_app.py", ["assert x"], ["# assert x"])))
-
-    def test_removed_comment_without_replacement_goes_to_review(self):
-        self.assertTrue(reasons(changed("tests/test_app.py", ["# old note"], [])))
-
-    def test_end_of_line_comment_is_not_a_comment_line(self):
-        self.assertTrue(reasons(changed("tests/test_app.py", ["x = 1  # one"], ["x = 1  # uno"])))
-
-    def test_markdown_comments_are_html_comments_not_headings(self):
-        self.assertEqual(reasons(changed("README.md", ["<!-- old -->"], ["<!-- new -->"])), [])
-        self.assertTrue(reasons(changed("README.md", ["# Old title"], ["# New title"])))
-
-    def test_deleted_file_goes_to_review(self):
-        self.assertEqual(reasons(changed("src/old.py", ["x = 1"], [], status="D")), ["src/old.py: deleted"])
-
-    def test_type_change_goes_to_review(self):
-        self.assertEqual(reasons(changed("src/link", status="T")), ["src/link: changed type"])
+    def test_reviewed_paths_go_to_review_even_deleted(self):
+        self.assertEqual(reasons(changed(".github/workflows/x.yml", status="D"), changed("CLAUDE.md", status="D"),
+                                 changed("plugins/x/skills/y/SKILL.md", status="D")),
+                         [".github/workflows/x.yml: CI, hooks or auto-merge configuration",
+                          "CLAUDE.md: agent instructions",
+                          "plugins/x/skills/y/SKILL.md: agent instructions or configuration"])
 
     def test_ci_hooks_and_config_go_to_review_even_when_added(self):
         for path in (".github/workflows/x.yml", ".githooks/pre-commit", ".github/auto-merge.json",
@@ -93,21 +59,21 @@ class FileRulesTest(unittest.TestCase):
     def test_agent_instructions_go_to_review_even_lines_added(self):
         for path in ("AGENTS.md", "CLAUDE.md", "sub/AGENTS.md"):
             with self.subTest(path=path):
-                self.assertEqual(reasons(changed(path, [], ["- new rule"])), [f"{path}: agent instructions"])
+                self.assertEqual(reasons(changed(path, ["- new rule"])), [f"{path}: agent instructions"])
 
     def test_agent_configuration_goes_to_review_even_when_added(self):
         for path in ("plugins/core/skills/clarify/SKILL.md", "SKILL.md", "plugins/core/hooks/hooks.json",
                      "hooks/hooks.json", ".claude/settings.json", ".claude/settings.local.json",
                      ".claude-plugin/marketplace.json", "plugins/core/.claude-plugin/plugin.json"):
-            for status, hunk in (("A", Hunk()), ("M", Hunk([], ["more"]))):
+            for status, added in (("A", []), ("M", ["more"])):
                 with self.subTest(path=path, status=status):
-                    self.assertEqual(reasons(FileChange(path, status, [hunk])),
+                    self.assertEqual(reasons(FileChange(path, status, added)),
                                      [f"{path}: agent instructions or configuration"])
 
     def test_files_named_like_agent_configuration_elsewhere_pass(self):
-        self.assertEqual(reasons(changed("docs/skill.md", [], ["x"]), changed("hooks.json", [], ["x"]),
-                                 changed("src/hooks/other.json", [], ["x"]), changed("settings.json", [], ["x"]),
-                                 changed("docs/claude-plugin.md", [], ["x"])), [])
+        self.assertEqual(reasons(changed("docs/skill.md", ["x"]), changed("hooks.json", ["x"]),
+                                 changed("src/hooks/other.json", ["x"]), changed("settings.json", ["x"]),
+                                 changed("docs/claude-plugin.md", ["x"])), [])
 
     def test_skip_marker_added_to_an_existing_test_file_goes_to_review(self):
         for path, line in (("tests/test_app.py", "@unittest.skip('later')"),
@@ -131,22 +97,19 @@ class FileRulesTest(unittest.TestCase):
                            ("tests/test_app.py", "        return"),
                            ("app.spec.ts", "    return;")):
             with self.subTest(line=line):
-                self.assertEqual(reasons(changed(path, [], [line])),
+                self.assertEqual(reasons(changed(path, [line])),
                                  [f"{path}: test skip marker added: {line.strip()}"])
 
     def test_skip_marker_in_a_new_test_file_passes(self):
-        self.assertEqual(reasons(FileChange("tests/test_new.py", "A", [Hunk([], ["@unittest.skip('x')"])])), [])
+        self.assertEqual(reasons(FileChange("tests/test_new.py", "A", ["@unittest.skip('x')"])), [])
 
     def test_lines_that_only_look_like_skip_markers_pass(self):
         for line in ("    return value", "    exit()", "    skipped = 0", "    edit('x')", "    # ignore this"):
             with self.subTest(line=line):
-                self.assertEqual(reasons(changed("tests/test_app.py", [], [line])), [])
+                self.assertEqual(reasons(changed("tests/test_app.py", [line])), [])
 
-    def test_new_test_and_markdown_files_pass(self):
-        self.assertEqual(reasons(changed("tests/test_new.py", status="A"), changed("docs/new.md", status="A")), [])
-
-    def test_changed_binary_test_file_goes_to_review(self):
-        self.assertTrue(reasons(FileChange("tests/data/image.png", "M", [], True)))
+    def test_skip_marker_outside_test_files_passes(self):
+        self.assertEqual(reasons(changed("src/app.py", ["        return"])), [])
 
     def test_no_changed_file_goes_to_review(self):
         self.assertEqual(reasons(), ["no changed file"])
@@ -165,10 +128,11 @@ class TestFilesTest(unittest.TestCase):
 
     def test_config_extends_the_patterns(self):
         config = {"test_patterns": ["e2e/", "*.feature", "src/fixtures/*.json"]}
-        self.assertTrue(reasons(changed("e2e/login.ts", ["a"], ["b"]), config=config))
-        self.assertTrue(reasons(changed("specs/login.feature", ["a"], ["b"]), config=config))
-        self.assertTrue(reasons(changed("src/fixtures/game.json", ["a"], ["b"]), config=config))
-        self.assertEqual(reasons(changed("src/game.json", ["a"], ["b"]), config=config), [])
+        skip = ["xit('works', () => {"]
+        self.assertTrue(reasons(changed("e2e/login.ts", skip), config=config))
+        self.assertTrue(reasons(changed("specs/login.feature", skip), config=config))
+        self.assertTrue(reasons(changed("src/fixtures/game.json", skip), config=config))
+        self.assertEqual(reasons(changed("src/game.json", skip), config=config), [])
 
     def test_missing_config_is_empty(self):
         self.assertEqual(auto_merge.load_config(ROOT / "no-such-file.json"), {})
@@ -179,14 +143,13 @@ class DecisionTest(unittest.TestCase):
         self.assertEqual(decide(changed("src/a.py")), {})
 
     def test_file_rules_give_to_review(self):
-        self.assertEqual(decide(changed("src/a.py", status="D")), {"to review": ["src/a.py: deleted"]})
+        self.assertEqual(decide(changed("AGENTS.md")), {"to review": ["AGENTS.md: agent instructions"]})
 
-    def test_description_labels_add_to_file_labels(self):
-        body = BODY + "## Manual checks\n- [manual] Reads well.\n## Architecture changes\nNew module.\n"
-        labels = decide(changed("AGENTS.md"), body=body)
-        self.assertEqual(set(labels), {"to test", "to review"})
-        self.assertEqual(labels["to review"], ["description: section Architecture changes",
-                                               "AGENTS.md: agent instructions"])
+    def test_description_sections_never_hold_the_merge(self):
+        body = (BODY + "## Manual checks\n- [manual] Reads well.\n## Values to validate\n- Delay: 5 s\n"
+                "## Assumptions\n- Ordered input.\n## Known limitations\n- No retry.\n"
+                "## Architecture changes\nNew module.\n")
+        self.assertEqual(decide(changed("src/a.py"), body=body), {})
 
     def test_pull_request_of_another_author_goes_to_review(self):
         self.assertEqual(decide(changed("src/a.py"), pr=pull_request(author="stranger")),
@@ -254,10 +217,9 @@ class GitDiffTest(unittest.TestCase):
         self.assertEqual(set(files), {"tests/test_a.py", "src/old.py", "docs/é space.md", "assets/logo.png"})
         self.assertEqual(files["src/old.py"].status, "D")
         self.assertEqual(files["assets/logo.png"].status, "A")
-        self.assertTrue(files["assets/logo.png"].binary)
-        self.assertEqual([(h.removed, h.added) for h in files["tests/test_a.py"].hunks],
-                         [(["# header"], ["# new header"]), ([], ["assert 2"])])
-        self.assertEqual(auto_merge.review_reasons(list(files.values()), {}), ["src/old.py: deleted"])
+        self.assertEqual(files["tests/test_a.py"].added, ["# new header", "assert 2"])
+        self.assertEqual(files["docs/é space.md"].added, ["More"])
+        self.assertEqual(auto_merge.review_reasons(list(files.values()), {}), [])
         self.assertNotEqual(base, main)
 
 

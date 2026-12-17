@@ -7,7 +7,10 @@
 `collect` prints as JSON the period and what was added in it: the period starts at
 the commit of the latest `review/<YYYY-MM-DD>` tag (`since`, in UTC; no tag: the
 whole history, `since` null), and the tag to create today; the `## Decisions to review`
-and `## Candidate criteria` items of the pull requests merged since then, read with `gh`.
+and `## Candidate criteria` items and the `## Architecture changes` sections of the pull
+requests merged since then, read with `gh`; and the structural changes of the period
+(`structural_changes`, from the PR check's structure.py; null at the first review),
+which no pull request holds for a human review any more.
 
 `pr_limit_reached`: PR_LIMIT pull requests were read, older ones may be missing.
 
@@ -32,8 +35,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "templates" / "github-scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import repository  # noqa: E402
-from merged_pulls import PR_LIMIT, GitHub, section_items  # noqa: E402
-from pr_description import CANDIDATES, DECISIONS  # noqa: E402
+import structure  # noqa: E402
+from merged_pulls import PR_LIMIT, GitHub, section_items, section_texts  # noqa: E402
+from pr_description import ARCHITECTURE, CANDIDATES, DECISIONS  # noqa: E402
 
 TAG_PREFIX = "review/"
 DECISION_LINE = re.compile(r"^- (accept|ticket \S+|rule \S+|drop: [^|]+|defer) \| "
@@ -54,6 +58,14 @@ def decisions_to_review(prs: list[dict], since: datetime | None) -> list[dict]:
     return sorted(found, key=lambda d: not d["contested"])
 
 
+def structural_changes(repo: Path, tag: str | None) -> list[str] | None:
+    """The structural changes of HEAD since the tag, as the PR check words them; None without a tag."""
+    if tag is None:
+        return None
+    config = structure.load_config(repo / structure.CONFIG)
+    return [str(signal) for signal in structure.diff_signals(tag, "HEAD", config, cwd=repo)]
+
+
 def collect(repo: Path, github, now: datetime) -> dict:
     tag, since = repository.latest_tag(repo, TAG_PREFIX) or (None, None)
     today = TAG_PREFIX + now.astimezone().date().isoformat()
@@ -61,6 +73,8 @@ def collect(repo: Path, github, now: datetime) -> dict:
     return {"previous_tag": tag, "since": since.isoformat() if since else None, "tag": today,
             "tag_exists": repository.tag_exists(repo, today),
             "decisions": decisions_to_review(prs, since),
+            "architecture_changes": section_texts(prs, since, ARCHITECTURE),
+            "structural_changes": structural_changes(repo, tag),
             "candidate_criteria": candidate_criteria(prs, since), "pr_limit_reached": len(prs) >= PR_LIMIT}
 
 

@@ -28,7 +28,7 @@ Run the project's architecture checks when the subject is a diff and they are ch
 
 ## Whole-code review
 
-Run by `core:periodic-review`: no author answers, so no dialogue and no new decisions to review. The caller also gives the period's decisions to review, collected from the merged pull requests. Read the period's diff first, then judge the whole code against each question: drift shows across tickets, not in one. Run the architecture checks even when slow, and cite their detail per arrow. Each "to fix" or "to decide" is a ticket to propose: its fix is the ticket's change, and "costly to undo" judges that fix.
+Run by `core:periodic-review`: no author answers, so no dialogue and no new decisions to review. The caller also gives the period's decisions to review, the architecture changes the merged pull requests declared, and the period's structural changes: they merged without a human review, so judge each one, a loosened check (an allowed dependency or cycle, a frozen violation) first. Read the period's diff first, then judge the whole code against each question: drift shows across tickets, not in one. Run the architecture checks even when slow, and cite their detail per arrow. Each "to fix" or "to decide" is a ticket to propose: its fix is the ticket's change, and "costly to undo" judges that fix.
 
 Then judge each decision to review in the global context, under a `### Decisions to review` section, one line each, contested ones first:
 

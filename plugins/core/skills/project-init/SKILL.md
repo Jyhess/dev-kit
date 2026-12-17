@@ -27,7 +27,7 @@ Ask with the form of the core skill `ask` (its fallbacks without it), as few for
 | Languages | defaults (chat French, documentation and code English, wiki French) · exceptions; `AGENTS.md` and `CLAUDE.md` stay in English |
 | GitHub repository | create a private repository with `gh` · already exists · none |
 | Verification | pre-push hook · hook and GitHub Actions CI (with the PR template and its check, dev-kit's `docs/pr-description.md`) · none |
-| Auto-merge (GitHub repository only) | merge low-risk pull requests by themselves and label the others `to test`, `to acknowledge` or `to review` (`auto_merge`, recommended with a GitHub repository) · no |
+| Auto-merge (GitHub repository only) | merge pull requests by themselves, except those changing CI, hooks or agent configuration or switching a test off, labelled `to review` (`auto_merge`, recommended with a GitHub repository) · no |
 | Architecture (recommended) | the checked architecture of the stack found (a `*.csproj`, a Cargo workspace, a Gradle build, a `pyproject.toml`, a `package.json` or JS/TS sources), with its fields proposed from the code (`architecture`; the fields of each stack are in the docstring of its class in `scripts/init_architecture.py`) · none |
 | Design principles | the Design section of `AGENTS.md` and the `docs/design/` pages, for a repository with code · none, for a repository without code such as a wiki (`"design": false`) |
 | Tools kept (default: all denied) | the tools of `DENIED_TOOLS` in the script the project uses (`keep_tools`): the built-in browser `mcp__Claude_Browser` for a web app, others on demand; the connectors of `~/.dev-kit/config.json` go to `settings.local.json`, `linear` kept with Linear tracking |

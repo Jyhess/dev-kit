@@ -54,7 +54,7 @@ Translate the headings for a French project (Objectif, Tickets, Sous-sessions ou
    - the ticket's link and the project;
    - "Clarify it with `core:clarify` (levels 2 and 3) before implementing" when the Definition of Ready fails, else "The ticket is ready";
    - "Implement it with the `<tracking skill>` skill, up to the PR";
-   - "You are a pilot's sub-session: resolve every rebase conflict yourself, conflicts of substance included, rerun the verification and push, with no label; once the verification passes, mark the PR ready (`gh pr ready`) for the auto-merge workflow";
+   - "You are a pilot's sub-session: resolve every rebase conflict yourself, conflicts of substance included, rerun the verification and push, with no label";
    - "Start your final report with exactly one end-of-session case: Finished, nothing left / Finished, follow-ups created (list them) / Finished, manual steps left (list them) / Not finished, waiting for the user (review, answer or merge)";
    - "When the context-size hook asks you to hand over, comment the ticket and hand over on the same branch".
 4. Update the parent: ticket states, open sub-sessions.
@@ -77,13 +77,13 @@ Each time a sub-session ends a turn with a final report (often a merged PR):
 2. Tell the user plainly, first line: **<ticket> — <case>**, then the list the case calls for, with links:
    - **Fini, rien à faire**: PR merged, ticket closed, nothing left.
    - **Fini, suites créées**: PR merged; the follow-up tickets, added to the parent.
-   - **Fini, étapes manuelles restantes**: PR merged; each manual step the user must do (check in the app, configure a machine, release…).
+   - **Fini, étapes manuelles restantes**: PR merged; each manual step the user must do (configure a machine, release…; manual checks wait for the manual validation session).
    - **Pas fini, attend l'utilisateur**: what they must do — review, answer the session's question, merge — and where.
 3. Update the parent.
 4. **Fini, rien à faire**: archive the sub-session at once, without asking. Other cases: archive only on the user's yes.
 5. [Start the next tickets](#start-the-next-tickets) in the same turn, without waiting for the PR's merge.
 
-A note about a turn that only asked a question or reported progress is not an end: relay the question, if any; that sub-session counts as waiting for the user. Ask the user only what only they can do: a labelled PR (`to review`, `to test`, `to acknowledge`), a manual check, a session's question.
+A note about a turn that only asked a question or reported progress is not an end: relay the question, if any; that sub-session counts as waiting for the user. Ask the user only what only they can do: a PR labelled `to review` or left a draft (a regression its session could not fix), a session's question; manual checks wait for a manual validation session (`core:manual-validation`).
 
 ## Status ("t'en es où ?")
 
@@ -91,7 +91,7 @@ Refresh first: `list_sessions` (linked), each open PR's state and CI, the parent
 
 1. **Prochains tickets prêts**: the next ready tickets with no open blocker.
 2. **Sous-sessions**: one line each — ticket, state (working / waiting for the user / finished), PR, CI.
-3. **À faire pour toi**, by type, each with its link: review, vérification manuelle, merge, réponse.
+3. **À faire pour toi**, by type, each with its link: review, PR en brouillon (régression), réponse.
 
 Nothing for the user: say so in one line.
 
