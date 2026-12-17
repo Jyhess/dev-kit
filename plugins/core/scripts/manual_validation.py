@@ -34,8 +34,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "templates" / "github-scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import repository  # noqa: E402
-from merged_pulls import ITEM, PR_LIMIT, GitHub, entries, merged_after, section_text  # noqa: E402
-from pr_description import ASSUMPTIONS, LIMITATIONS, MANUAL_CHECKS, VALUES, manual_lines  # noqa: E402
+from merged_pulls import PR_LIMIT, GitHub, merged_after, section_text  # noqa: E402
+from pr_description import ASSUMPTIONS, ITEM, LIMITATIONS, MANUAL_CHECKS, VALUES, entries, manual_lines  # noqa: E402
 
 TAG_PREFIX = "validation/"
 SECTIONS = {"value": VALUES, "assumption": ASSUMPTIONS, "limitation": LIMITATIONS}

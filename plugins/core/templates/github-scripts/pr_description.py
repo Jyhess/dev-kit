@@ -60,7 +60,9 @@ TICKET = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\b:?[
                     r"(?:[\w.-]+/[\w.-]+#\d+|#\d+|(?-i:[A-Z][A-Z0-9]*-\d+)\b|https://\S+/issues/\d+|https://linear\.app/\S+)")
 NO_TICKET_LINE = re.compile(r"(?im)^[ \t]*no ticket[ \t]*[:—–-][ \t]*(.*)$")
 NOT_APPLICABLE = re.compile(r"(?i)^(?:n/?a|none)[ \t]*(?:\Z|[:.—–-][ \t]*(.*))", re.DOTALL)
-PLACEHOLDER_LINE = re.compile(r"(?im)^[ \t]*(?:[-*+][ \t]+(?:\[[ xX]\][ \t]+)?)?(?:todo|tbd|\.\.\.|…)[ \t]*$")
+ITEM_PREFIX = r"[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?"  # a list item, its checkbox included
+ITEM = re.compile(rf"^{ITEM_PREFIX}(.*\S)")
+PLACEHOLDER_LINE = re.compile(rf"(?im)^(?:{ITEM_PREFIX}|[ \t]*)(?:todo|tbd|\.\.\.|…)[ \t]*$")
 PLACEHOLDER = re.compile(r"(?i)<(?:n|id|…|\.\.\.|reason)>")
 CODE_BLOCK = re.compile(r"(?ms)^[ \t]*(```|~~~).*?(?:^[ \t]*\1|\Z)")
 CODE_SPAN = re.compile(r"`[^`\n]*`")
@@ -97,6 +99,12 @@ def sections(text: str) -> dict[str, str]:
         elif current is not None:
             found[current].append(line)
     return {name: "\n".join(lines).strip() for name, lines in found.items()}
+
+
+def entries(section: str) -> list[str]:
+    """The list items of a section, checkboxes stripped; without any, its whole text as one item."""
+    items = [match.group(1) for match in map(ITEM.match, section.splitlines()) if match]
+    return items or ([section.strip()] if section.strip() else [])
 
 
 def without_code(text: str) -> str:
