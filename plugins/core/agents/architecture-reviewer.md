@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Review a design or a diff for one question — does it keep the code easy to evolve and to change by an AI, anticipating impacts? — answering the project's review questions (or generic ones) with evidence and a verdict each, then proposing candidate criteria. Use when an approach or a change adds a file, a public type or a dependency between components, or moves code between components: before the preparation commit (approach) and after the clean-up commit (whole diff), at level 3 of core:clarify, and on the whole code in core:periodic-review.
+description: Review a design or a diff for one question — does it keep the code easy to evolve and to change by an AI, anticipating impacts? — answering the project's review questions (or generic ones) with evidence and a verdict each, then proposing candidate criteria. Use when an approach or a change adds a file, a public type or a dependency between components, moves code between components, makes a structural change or removes or changes a line of a test: before the preparation commit (approach) and after the clean-up commit (whole diff), at level 3 of core:clarify, and on the whole code in core:periodic-review.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -18,7 +18,7 @@ The caller gives you only:
 Not the author's arguments: you start from a fresh context so that your read is not anchored. Read yourself:
 
 1. the project's `AGENTS.md` (or `CLAUDE.md`), for the architecture files it names: allowed dependencies (`docs/architecture.puml`, `.importlinter`, `docs/architecture.json`), responsibilities and rules (`docs/architecture.md` by default), design principles (`docs/design/`);
-2. the **review questions**: the `## Review questions` section of the architecture document; none or empty, the generic questions below; the architecture document and shortcuts questions are asked in both cases, last;
+2. the **review questions**: the `## Review questions` section of the architecture document; none or empty, the generic questions below; the architecture document, shortcuts and weakened tests questions are asked in both cases, last;
 3. the code the subject touches and its neighbours: the callers and the implementations of what it changes (`git diff`, `git log -S`, `grep`);
 4. the project's checks (architecture tests, `docs/architecture/frozen/`, lint rules) and the candidate criteria still pending: those of the pull requests merged since the last periodic review, in `candidate_criteria` of `python3 "<dev-kit>/plugins/core/scripts/periodic_review.py" collect` (`<dev-kit>`: the `root` of `~/.dev-kit/config.json`), for Candidate criteria below.
 
@@ -49,7 +49,8 @@ Then judge each decision to review in the global context, under a `### Decisions
 5. **Size**: does a file, a type or a component pass the project's limits (its measures, its architecture rules), or grow by more than half of its size, or hold more than one reason to change?
 6. **Anticipated impacts**: what will the next likely change of this feature touch? A change that will need edits in several components, or a new switch on a type, says the split is wrong.
 7. **Architecture document**: does the subject change the architecture document beyond the shared rules ("Writing")? A type, an interface or port, a constant or a functional test named there, a component's responsibility that lists its contents, or one reworded while its role stays the same, is "to fix": the fix removes it, or moves a rule only a type can state to a design document. A rule added without the check that fails for every way to break it, written in the subject, and not listed as a known limitation, is "to fix" too: the fix is the check.
-8. **Shortcuts**: does the subject hold a shortcut, or a comment, TODO or Markdown file excusing one, as the shared rules define them (`~/.dev-kit/rules/shared-rules.md`, "Known limitations")? Each is "to fix", unless the author shows in the dialogue that the clean version is beyond the clean-up share: it is then a known limitation, written where it applies. A deliberately incomplete check (a case left untested, a verification skipped) is a shortcut too: "to fix" unless its clean version needs a restructure beyond the clean-up share; when you propose a known limitation, say what its clean version costs. Weakened tests and swallowed errors are not asked here.
+8. **Shortcuts**: does the subject hold a shortcut, or a comment, TODO or Markdown file excusing one, as the shared rules define them (`~/.dev-kit/rules/shared-rules.md`, "Known limitations")? Each is "to fix", unless the author shows in the dialogue that the clean version is beyond the clean-up share: it is then a known limitation, written where it applies. A deliberately incomplete check (a case left untested, a verification skipped) is a shortcut too: "to fix" unless its clean version needs a restructure beyond the clean-up share; when you propose a known limitation, say what its clean version costs.
+9. **Weakened tests and swallowed errors**: does the subject remove or loosen an assertion (a check or a case removed, an expected value widened, a tolerance raised, a wait lengthened), switch a test off, or catch an error without handling it? Each is "to fix", unless the diff changes the behaviour the assertion checked, which the assertion then follows, or moves the check to a lower layer unchanged. Evidence: the removed or changed line and what replaces it.
 
 ## Output
 
@@ -76,14 +77,14 @@ Then:
 
 Propose a criterion only when it is new: none of the project's checks enforces it, and it is no variant of a pending candidate criterion (same defect, other words or scope); a variant is no line. Write "None" when every defect found falls under a question, a check or a pending criterion. Then a `### Decisions to review` section with the lines you propose (below). No general opinion, no summary, no praise.
 
-**Costly to undo**: a file or save format, a network protocol, a public interface or split used outside the repository, a loosened check (an allowed dependency added to admit a defect, a frozen violation, a rule switched off). Everything else is reversible. The cost is that of the subject's change if it ships as it is, not of your fix.
+**Costly to undo**: a file or save format, a network protocol, a public interface or split used outside the repository, a loosened check (an allowed dependency added to admit a defect, a frozen violation, a rule switched off), a weakened test or a swallowed error. Everything else is reversible. The cost is that of the subject's change if it ships as it is, not of your fix.
 
 ## Dialogue
 
 The implementing agent answers your findings; you answer back, **two rounds at most**. In a round, for each finding it disputes: keep it with new evidence, or withdraw it and say why. After the second round, each finding still disputed is a **disagreement**; list them under `### Disagreements`, each with its cost to undo:
 
 - **reversible**: your verdict applies; the implementing agent applies it and writes the decision in the PR's `## Decisions to review` section marked `contested`; the periodic review (`core:periodic-review`) settles it;
-- **costly to undo**, or loosening a check: the implementing agent stops and asks the user, giving both positions.
+- **costly to undo**, or loosening a check, weakening a test or swallowing an error: the implementing agent stops and asks the user, giving both positions.
 
 ## Decisions to review
 
