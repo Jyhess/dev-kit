@@ -1,12 +1,14 @@
 # Autonomy over the architecture
 
-The AI defines and evolves each project's architecture alone, checked by a review agent. The user sets the goals and steps in only on a costly-to-undo disagreement, on a measure alarm that one attempt did not fix, and in a periodic review (`core:periodic-review`, launched by hand). The rules are the "Ticket work" and "Architecture review" sections of `plugins/core/rules/shared-rules.md`; the review agent is `plugins/core/agents/architecture-reviewer.md`.
+The AI defines and evolves each project's architecture alone, checked by a review agent. The user sets the goals and steps in only on a costly-to-undo disagreement, on a measure alarm that one attempt did not fix, in a periodic review (`core:periodic-review`, launched by hand), and in manual validation sessions (`core:manual-validation`). The rules are the "Ticket work" and "Architecture review" sections of `plugins/core/rules/shared-rules.md`; the review agent is `plugins/core/agents/architecture-reviewer.md`.
 
 | Decision | Reason |
 |---|---|
 | No measure is a numeric target; a measure within its usual spread gets no effort | a target makes the AI spend effort to hold it, and several targets block each other |
 | Alarms on a measure well outside its usual spread, computed from its history | the spread tells a real change from noise, without a number the user must guess and keep up to date |
 | Out of the spread: measure again once, alone on the machine, diagnose, one correction attempt, then ask the user | noise and a feature's normal cost need nothing; a single measure alone tells noise from a real change, while rerunning in a loop loads the machine further; a single attempt keeps the ticket bounded; the user decides only what the AI could not fix |
+| Pull requests merge by themselves; the user is held only by a change to CI, hooks or agent instructions or configuration, a switched-off test, or a regression the agent could not fix (a draft) | these change how every later change is made and judged; the rest is caught by the tests, the periodic review and the manual validation sessions |
+| Manual checks, values, assumptions and limitations wait in the merged pull requests for a session the user starts (`core:manual-validation`) | the user validates when available, in one sitting, instead of holding each pull request |
 | The user reviews periodically (`core:periodic-review`), not per ticket | a ticket is too small to show a trend and a per-ticket review makes the user the bottleneck; a period of tickets shows how the measures and the architecture drift |
 | Measures per ticket instead of the work journal's hours | hours mix pauses, other work and parallel sessions; a ticket's own measures compare tickets with each other |
 | Three commits per ticket: prepare, implement, clean up | the preparation makes the change small, its unchanged tests prove the behaviour is kept; the clean-up removes what the change revealed before it settles |

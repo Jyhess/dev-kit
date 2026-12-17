@@ -34,10 +34,10 @@ Git, pull request, provisional values and known limitations rules: the project's
 2. Move the ticket to In Progress; its branch takes the name Linear gives (`gitBranchName`).
 3. Develop test-first, in the three commits of the shared rules: each automatable business criterion becomes a test, written first, in the lowest layer that can check it. Respect the technical criteria and the out of scope.
 4. Review the tests the ticket touches against `docs/design/tests.md`. Rebase, then run the project's verification: every automatable criterion passes.
-5. Open the draft PR: the ticket's title; the repository's PR template (`.github/pull_request_template.md`) filled in, with `Fixes <ID>` and only the optional sections that apply (the ticket's approved architecture changes among them), checked first with `python3 .github/scripts/pr_description.py <body file>`.
-6. Ask the user about each provisional value and known limitation, as `AGENTS.md` says; their tickets are Linear tickets.
+5. Open the PR, as the shared rules say (Git): the ticket's title; the repository's PR template (`.github/pull_request_template.md`) filled in, with `Fixes <ID>` and only the optional sections that apply (the ticket's approved architecture changes among them), checked first with `python3 .github/scripts/pr_description.py <body file>`.
+6. List the provisional values, assumptions and known limitations in the PR's sections without asking: the user settles them in a manual validation session (`core:manual-validation`); their tickets are Linear tickets.
 7. Comment on the ticket (`save_comment`): the PR link, what the AI found hard, and what was noticed out of scope, proposing a ticket for it instead of doing it.
-8. List the `[manuel]` criteria to check.
+8. List the `[manuel]` criteria under the PR's `## Manual checks`, for the next manual validation session.
 
 ## Split a step into tickets
 

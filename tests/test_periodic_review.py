@@ -105,6 +105,38 @@ class DecisionsToReviewTest(unittest.TestCase):
                                                "pr": 5, "url": "https://github.com/o/r/pull/5"}])
 
 
+class ArchitectureTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        git(self.repo, "init", "-q", "-b", "main")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "first")
+
+    def collect(self, prs=()):
+        return pr.collect(self.repo, FakeGitHub(list(prs)), datetime(2026, 12, 1, tzinfo=timezone.utc))
+
+    def test_the_declared_architecture_changes_are_returned_whole(self):
+        body = "Fixes #6\n\n## Architecture changes\n<!-- guidance -->\nA new `server/` component.\nIt owns X.\n"
+        self.assertEqual(self.collect([pull(6, "2026-11-12T08:00:00Z", body)])["architecture_changes"], [
+            {"pr": 6, "url": "https://github.com/o/r/pull/6", "text": "A new `server/` component.\nIt owns X."}])
+
+    def test_the_first_review_has_no_structural_changes_to_list(self):
+        self.assertIsNone(self.collect()["structural_changes"])
+
+    def test_the_structural_changes_since_the_last_review_are_listed(self):
+        git(self.repo, "tag", "review/2026-11-20")
+        (self.repo / "server").mkdir()
+        (self.repo / "server" / "app.py").write_text("x = 1\n", encoding="utf-8")
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs" / "architecture.json").write_text("{}\n", encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "server")
+        self.assertEqual(self.collect()["structural_changes"], [
+            "docs/architecture.json: architecture file changed", "docs/: top-level folder added",
+            "server/: top-level folder added"])
+
+
 class DeferredTest(unittest.TestCase):
     def test_only_deferred_decisions_are_read_back(self):
         comment = ("Decisions:\n\n"

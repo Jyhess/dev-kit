@@ -75,19 +75,13 @@ class RequiredTest(unittest.TestCase):
 
 
 class OptionalTest(unittest.TestCase):
-    def test_optional_sections_set_their_labels(self):
-        cases = {"Manual checks": "to test", "Values to validate": "to acknowledge",
-                 "Assumptions": "to acknowledge", "Known limitations": "to acknowledge",
-                 "Architecture changes": "to review"}
-        for section, label in cases.items():
+    def test_optional_sections_set_no_label(self):
+        for section in pr_description.OPTIONAL:
             with self.subTest(section=section):
                 body = GOOD + f"\n## {section}\n- Something real.\n"
-                self.assertEqual(errors(body), [])
-                self.assertEqual(labels(body), {label: [f"description: section {section}"]})
+                self.assertEqual((errors(body), labels(body)), ([], {}))
 
-    def test_candidate_criteria_section_sets_no_label_but_must_not_be_empty(self):
-        body = GOOD + "\n## Candidate criteria\n- Does a new script state its role? — automatable: yes, by a test\n"
-        self.assertEqual((errors(body), labels(body)), ([], {}))
+    def test_present_optional_section_must_not_be_empty(self):
         self.assertEqual(errors(GOOD + "## Candidate criteria\n"),
                          ["section `## Candidate criteria` is empty: fill it, or delete it with its heading"])
 
@@ -97,14 +91,12 @@ class OptionalTest(unittest.TestCase):
         self.assertEqual(errors(GOOD + "## Known limitations\nNone.\n"),
                          ["section `## Known limitations` cannot be N/A: delete the section, heading included"])
 
-    def test_manual_marker_anywhere_gives_to_test(self):
-        for marker in ("[manual]", "[Manuel]"):
-            with self.subTest(marker=marker):
-                body = GOOD.replace("A check.", f"A check.\n- {marker} The board reads well.")
-                self.assertEqual(labels(body), {"to test": ["description: [manual] criteria to check by hand"]})
-
-    def test_manual_marker_in_code_is_a_mention(self):
-        self.assertEqual(labels(GOOD.replace("A check.", "Reads `[manual]` markers.")), {})
+    def test_manual_lines_are_the_marked_lines_outside_code_and_comments(self):
+        body = GOOD.replace("A check.", "A check.\n- [manual] The board reads well.\n  [Manuel] Le menu s'ouvre.\r\n"
+                            "Reads `[manual]` markers.\n<!-- [manual] guidance -->\n```\n[manual] in code\n```")
+        self.assertEqual(pr_description.manual_lines(body),
+                         ["- [manual] The board reads well.", "[Manuel] Le menu s'ouvre."])
+        self.assertEqual(labels(body), {})
 
     def test_other_sections_are_free(self):
         self.assertEqual(errors(GOOD + "## Screenshots\n"), [])
@@ -158,12 +150,9 @@ class StructuralTest(unittest.TestCase):
                 errors = pr_description.check(GOOD + section, self.SIGNALS).errors
                 self.assertTrue(any(e.startswith("structural changes without") for e in errors), errors)
 
-    def test_declared_structural_change_goes_to_review_with_each_signal(self):
+    def test_declared_structural_change_passes_without_label(self):
         result = pr_description.check(GOOD + "## Architecture changes\nA new server component.\n", self.SIGNALS)
-        self.assertEqual(result.errors, [])
-        self.assertEqual(result.labels, {"to review": ["description: section Architecture changes",
-                                                       "diff: server/package.json: manifest added",
-                                                       "diff: server/: top-level folder added"]})
+        self.assertEqual((result.errors, result.labels), ([], {}))
 
 
 class TemplateTest(unittest.TestCase):
@@ -174,10 +163,10 @@ class TemplateTest(unittest.TestCase):
             "no ticket reference (`Fixes #12`, `Fixes ABC-12`, `Refs #12`) nor `No ticket: <reason>`",
             "section `## What was done` is empty", "section `## Test results` is empty",
             *(f"section `## {name}` is empty: fill it, or delete it with its heading"
-              for name in (*pr_description.OPTIONAL, *pr_description.UNLABELLED))})
+              for name in pr_description.OPTIONAL)})
 
     def test_template_has_every_section(self):
-        for name in (*pr_description.REQUIRED, *pr_description.OPTIONAL, *pr_description.UNLABELLED):
+        for name in (*pr_description.REQUIRED, *pr_description.OPTIONAL):
             self.assertIn(f"\n## {name}\n", self.TEMPLATE)
 
 
@@ -210,7 +199,7 @@ class CommandTest(unittest.TestCase):
             bad.write_text("Nothing", encoding="utf-8")
             result = self.run_script(str(good))
             self.assertEqual(result.returncode, 0, result.stdout)
-            self.assertIn("`to acknowledge`", result.stdout)
+            self.assertIn("## PR description: passes", result.stdout)
             self.assertEqual(self.run_script(str(bad)).returncode, 1)
 
     def test_event_and_summary(self):

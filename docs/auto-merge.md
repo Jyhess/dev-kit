@@ -1,14 +1,14 @@
-# Auto-merge of low-risk pull requests
+# Auto-merge of pull requests
 
-The user reviews every pull request, which makes them the bottleneck. The workflow `.github/workflows/auto-merge.yml` merges by itself the pull requests that cannot weaken the tests or rewrite the documentation and ask nothing of the user, and labels the others by what they ask: `to test`, `to acknowledge` or `to review`.
+The user does not read every pull request. The workflow `.github/workflows/auto-merge.yml` merges by itself every pull request of the repository's owner whose checks pass, and labels `to review` only those that change how the agents or the checks work. What a pull request leaves for the user to judge waits in its description: manual checks, values, assumptions and limitations for a manual validation session (`core:manual-validation`), architecture changes and decisions for the periodic review (`core:periodic-review`).
 
 ## What it does
 
 On every non-draft pull request opened, reopened, updated, marked ready or edited, and whenever its `Verify` workflow completes, the script `.github/scripts/auto_merge.py` reads the diff and the description:
 
 - the description fails the PR description check (`docs/pr-description.md`) → nothing is done: the `PR description` check is red, and editing the description runs the decision again;
-- the repository owner opened it from a branch of the repository itself, every changed file passes and the description sets no label → rebase merge once `Verify` has passed on the head commit, then the branch is deleted;
-- otherwise → the labels below (created if missing), reasons listed in the job summary.
+- the repository owner opened it from a branch of the repository itself and no changed file needs a review → rebase merge once `Verify` has passed on the head commit, then the branch is deleted;
+- otherwise → the label `to review` (created if missing), reasons listed in the job summary.
 
 When the repository has a `.github/workflows/verify.yml` (dev-kit's runs the pre-push checks on Linux), the merge waits for it:
 
@@ -18,30 +18,23 @@ When the repository has a `.github/workflows/verify.yml` (dev-kit's runs the pre
 
 Without `verify.yml`, the merge trusts the local checks: the pre-push hook and the test results in the pull request description.
 
-Agents open every pull request as a draft (`AGENTS.md`, Git). GitHub refuses to merge a draft and the workflow skips it, so marking it ready, which only the user does (or a pilot's sub-session once its verification passes), is the go: the workflow then decides as above.
+Agents open their pull requests ready once their verification passes (shared rules, Git). The one exception is a regression the agent found and could not fix: it opens a draft, which the workflow skips and GitHub refuses to merge, and tells the user; marking it ready is the user's go.
 
-A pull request that already carries `to test`, `to acknowledge` or `to review` is never merged by the workflow: add one to hold it. The label `no ticket` (a `No ticket: <reason>` description) is informational and does not hold the merge.
+A pull request that already carries `to review` is never merged by the workflow: add it to hold one. The label `no ticket` (a `No ticket: <reason>` description) is informational and does not hold the merge.
 
 ## Rules
 
 | Change | Decision |
 |---|---|
 | Pull request opened by anyone but the repository owner, or from a fork | `to review` |
-| Source file added or changed | passes |
-| Test file or `.md`: lines added | passes |
-| Test file or `.md`: a whole comment line replaced by whole comment lines (`#`, `//`, `///`, lines of `/* */`; `<!-- -->` in Markdown, where `#` is a heading) | passes |
-| Test file or `.md`: any other line removed or changed (end-of-line comments do not count) | `to review` |
-| Existing test file: an added line that switches a test off (`@unittest.skip`, `unittest.skip(`, `skipTest(`, `SkipTest`, `pytest.skip`, `pytest.mark.skip`, `[Ignore]`, `Skip =`, `@Disabled`, `@Ignore`, `#[ignore]`, `it.skip`/`test.skip`/`describe.skip`, `xit(`/`xdescribe(`, or a bare `return`, which the diff, without context, cannot tell from the first statement of a test) | `to review` |
-| Any deleted file, or a renamed one (seen as deleted and added) | `to review` |
-| Anything under `.github/` or `.githooks/` (workflow, script, configuration `.github/auto-merge.json`) | `to review` |
+| Anything under `.github/` or `.githooks/` (workflow, script, configuration `.github/auto-merge.json`), added, changed or deleted | `to review` |
 | Any `AGENTS.md` or `CLAUDE.md` | `to review` |
-| Agent instructions or configuration: any `SKILL.md`, `hooks/hooks.json`, `.claude/settings*.json`, or file under a `.claude-plugin/` folder, even added | `to review` |
-| Description with an `## Architecture changes` section | `to review` |
-| Structural change in the diff (`docs/pr-description.md`) | `to review` when declared; not declared, the description fails |
-| Description with a `## Manual checks` section or a `[manual]` / `[manuel]` marker | `to test` |
-| Description with a `## Values to validate`, `## Assumptions` or `## Known limitations` section | `to acknowledge` |
-
-`to test` asks the user to run the product, `to acknowledge` to confirm something without running it, `to review` to read the change carefully; a pull request can carry several.
+| Agent instructions or configuration: any `SKILL.md`, `hooks/hooks.json`, `.claude/settings*.json`, or file under a `.claude-plugin/` folder | `to review` |
+| Existing test file: an added line that switches a test off (`@unittest.skip`, `unittest.skip(`, `skipTest(`, `SkipTest`, `pytest.skip`, `pytest.mark.skip`, `[Ignore]`, `Skip =`, `@Disabled`, `@Ignore`, `#[ignore]`, `it.skip`/`test.skip`/`describe.skip`, `xit(`/`xdescribe(`, or a bare `return`, which the diff, without context, cannot tell from the first statement of a test) | `to review` |
+| Rebase merge refused (conflict, or the branch moved) | `to review` |
+| Any other file added, changed or deleted, tests and Markdown included | passes |
+| Structural change in the diff (`docs/pr-description.md`) | passes when declared in `## Architecture changes`, reviewed in the next periodic review; not declared, the description fails |
+| Description sections `## Manual checks`, `## Values to validate`, `## Assumptions`, `## Known limitations`, a `[manual]` / `[manuel]` marker | pass; asked in the next manual validation session |
 
 Test files: a path under a `tests/` folder, or a file named `test_*`, `*_test.*`, `*Test.cs`, `*Tests.cs`, `*.spec.*`. A project adds its own patterns in `.github/auto-merge.json`:
 
@@ -53,6 +46,8 @@ A pattern ending in `/` is a folder name anywhere in the path, a pattern with a 
 
 ## Why this design
 
+- **Only what changes the agents or the checks waits for the user.** A change to CI, hooks or agent instructions alters how every later change is made and judged, and a switched-off test hides a regression; anything else is caught by the tests, or by the periodic review for the structure, after the merge. Removed lines in tests and Markdown, deleted files and structural changes do not hold a pull request: they are frequent, and holding them would make the user read most pull requests.
+- **Validation batched, not per pull request.** Manual checks and choices to confirm wait in the descriptions for a session the user starts when available (`core:manual-validation`), instead of holding each pull request.
 - **No approval, no native auto-merge.** The repositories are private on GitHub Free: no branch protection, rulesets or auto-merge. The workflow merges with the GitHub token instead.
 - **`pull_request_target`.** The workflow, script and configuration come from the default branch, so a pull request cannot loosen the check that judges it. The pull request's code is diffed, never checked out or run.
 - **Waiting through `workflow_run`, not polling.** The decision job ends as soon as it has nothing to do and runs again when `Verify` completes, so it uses no runner time while the `Verify` jobs queue. `workflow_run` also runs the default branch's workflow and script, so the second decision is as safe as the first. The decision reads the runs of `.github/workflows/verify.yml` (a workflow named `Verify`, as in the `project-init` template) for the pull request's head commit.

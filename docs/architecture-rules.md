@@ -84,7 +84,7 @@ A project test makes new components visible: the components found in the code (n
 
 ## Undeclared changes in CI
 
-With the above, every structural change touches the architecture file or the architecture tests: a new component fails the declaration test, a new dependency between components fails the diagram or contract check. The CI then only needs a path rule: a PR whose diff touches those files is an architecture change; it must say so in its description (its `## Architecture changes` section, see `docs/pr-description.md`) and is never merged without review (`docs/auto-merge.md`). Done with manifests and top-level folders (`docs/pr-description.md`). Weakening a rule (a known-violation entry, `WithoutRequiringPositiveResults`) is a change of the same files, so it is flagged the same way.
+With the above, every structural change touches the architecture file or the architecture tests: a new component fails the declaration test, a new dependency between components fails the diagram or contract check. The CI then only needs a path rule: a PR whose diff touches those files is an architecture change; it must say so in its description (its `## Architecture changes` section, see `docs/pr-description.md`), merges without waiting for the user, and is reviewed in the next periodic review (`core:periodic-review`), which lists the period's structural changes for the `architecture-reviewer`. Done with manifests and top-level folders (`docs/pr-description.md`). Weakening a rule (a known-violation entry, `WithoutRequiringPositiveResults`) is a change of the same files, so it is listed the same way, first.
 
 ## Recommendation
 

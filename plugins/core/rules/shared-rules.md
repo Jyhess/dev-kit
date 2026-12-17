@@ -27,7 +27,7 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 ## Provisional values
 
 - A value the task does not give, with an effect the user sees in the product or its cost (threshold, duration, limit, count, price, text shown), gets a provisional one in a named constant or config entry; e.g. the delay before an unsaved draft is discarded.
-- List them under "Values to validate" in the draft PR, with the label `to acknowledge`, then ask the user about each: confirm, change, or defer. Confirmed or changed values go into the ticket and the code, and leave the list; a deferred one gets a ticket and stays listed; with none left, drop the label.
+- List them under `## Values to validate` in the PR without asking: the user settles them in a manual validation session (core skill `manual-validation`).
 - A technical value, forced by a library, protocol or format or already fixed by the repository, is a named constant the agent chooses, never asked about nor listed; e.g. a seed range of `range(2**31)` because the engines take an int32. It is no architecture decision.
 
 ## Known limitations
@@ -35,7 +35,7 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 - The current ticket's cost never justifies a shortcut (hack, workaround, special case, value hard-coded in place of its computation): do the clean version, preparing the code first if needed; a comment, a Markdown file or a TODO never excuses a shortcut.
 - A shortcut stays only when the clean version needs a restructure beyond the clean-up share: it is then a known limitation.
 - A known limitation states what its clean version costs and why that exceeds the clean-up share. A check that needs an optional dependency (group, extra) is a test skipped where the dependency is missing, never a known limitation.
-- A known limitation, or anything else deliberately left incomplete, is written where it applies (README, doc, comment, or a TODO, the only line that may cite a ticket, removed when that ticket is resolved) and listed at the end of the task and in the PR; their tickets are created with the user's agreement.
+- A known limitation, or anything else deliberately left incomplete, is written where it applies (README, doc, comment, or a TODO, the only line that may cite a ticket, removed when that ticket is resolved) and listed at the end of the task and in the PR; the user accepts each or asks for its ticket in a manual validation session.
 
 ## Architecture review
 
@@ -50,6 +50,7 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 - When a task with `[manual]` / `[manuel]` criteria or a `## Manual checks` section ends, offer in the Claude desktop app's next-step box a "Lancer" button for the program the checks need (two at most), the one the task changed; give a launch command as a one-line bash block only for a `terminal` or `web` program, or outside the desktop app: a `gui` program's button is enough.
 - On a click, run it from the task's worktree: `gui` as a background command, whose output you read on failure; `terminal` in a new tab of the Terminal panel; `web` as `terminal`, then open `http://localhost:<port>` in the built-in browser.
 - No launch line: no button; offer to add one.
+- Checks not run at once wait in the merged PR for a manual validation session.
 
 ## Ticket work
 
@@ -66,11 +67,11 @@ No measure is a target: the AI never spends effort on a measure within its usual
   1. Measure again once, alone on the machine (e.g. an exclusive test slot); still outside is not noise: step 2. Never rerun it in a loop.
   2. Diagnose: the feature's normal cost is accepted and written in the PR with its reason; an unknown cause alerts the user.
   3. One correction attempt, only if it worsens no higher goal and fits the clean-up share.
-  4. Failing that, the PR stops and asks the user, with the diagnosis, what was tried and the options.
+  4. Failing that, the PR stays a draft and asks the user, with the diagnosis, what was tried and the options.
 
 ## Git
 
 - One commit per feature, fix or change, a ticket's prepare and clean-up commits apart; commit messages in the language the project's "Communication and languages" section gives for code.
-- Pull requests: once the task's verification passes, push its branch and open the PR as a draft (`gh pr create --draft`) without asking; in the Claude desktop app, turn on the PR's auto-fix (CI, conflicts, review comments), elsewhere say it is off. Only the user marks a PR ready (it may then be merged by itself): never `gh pr ready`, except a pilot's sub-session (its brief says so), which marks its PR ready once the verification passes. Any other push only when asked.
+- Pull requests: once the task's verification passes, push its branch and open the PR ready (`gh pr create`, no `--draft`) without asking; auto-merge merges it unless labelled `to review`. Only a regression the task found and could not fix (a check still failing, a measure still outside its spread) opens it as a draft, telling the user what breaks and what was tried. In the Claude desktop app, turn on the PR's auto-fix (CI, conflicts, review comments), elsewhere say it is off. Any other push only when asked.
 - A task's branch starts from the default branch and stays current with it: `git fetch`, then `git rebase --autostash origin/<default branch>`, when starting or resuming the task and before each push or PR (on the default branch: `git pull --rebase --autostash`). Never branch from another task's branch: work that depends on an unmerged branch or PR starts at once from the default branch, without that code and without asking, and is rebased once it is merged.
 - Resolve and show mechanical conflicts (imports, lists, neighbouring lines); on a conflict of substance, `git rebase --abort` and describe it; a pilot's sub-session resolves it too, reruns the verification and pushes, with no label (the verification is the check). A pushed branch goes back with `git push --force-with-lease`.
