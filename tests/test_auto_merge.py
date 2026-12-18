@@ -243,10 +243,12 @@ class LocalModeTest(unittest.TestCase):
         self.commit({"src/app.py": "x = 1\n", "tests/test_app.py": "assert 1\n", ".github/CODEOWNERS": "* @o\n"})
         git(self.clone, "push", "-q", "origin", "HEAD:main")
         git(self.clone, "checkout", "-q", "-b", "feature")
-        self.calls, self.pr = [], None
+        self.calls, self.pr, self.refused, self.shown_merged = [], None, False, True
         original = auto_merge.gh
         auto_merge.gh = self.fake_gh
         self.addCleanup(setattr, auto_merge, "gh", original)
+        self.addCleanup(setattr, auto_merge, "MERGED_POLL_SECONDS", auto_merge.MERGED_POLL_SECONDS)
+        auto_merge.MERGED_POLL_SECONDS = 0
 
     def commit(self, files):
         for name, text in files.items():
@@ -270,24 +272,72 @@ class LocalModeTest(unittest.TestCase):
         self.calls.append(args)
         if args == ("repos/{owner}/{repo}/pulls/7",):
             return None if self.pr is None else json.dumps(self.pr)
+        if args == ("repos/owner/repo/pulls/7",):
+            return json.dumps({"merged": self.shown_merged})
+        if args[:3] == ("-X", "PATCH", "repos/owner/repo/git/refs/heads/main") and self.refused:
+            return None
         return "{}"
 
     def run_local(self):
         auto_merge.local_main(7, self.clone)
 
     def merged(self):
-        return any(call[:3] == ("-X", "PUT", "repos/owner/repo/pulls/7/merge") for call in self.calls)
+        return any(call[:3] == ("-X", "PATCH", "repos/owner/repo/git/refs/heads/main") for call in self.calls)
+
+    def branch_deleted(self):
+        return ("-X", "DELETE", "repos/owner/repo/git/refs/heads/feature") in self.calls
+
+    def advance_main(self):
+        git(self.clone, "checkout", "-q", "main")
+        self.commit({"src/other.py": "y = 1\n"})
+        git(self.clone, "push", "-q", "origin", "HEAD:main")
+        git(self.clone, "checkout", "-q", "feature")
 
     def labelled(self):
         return [call[-1] for call in self.calls if call[:3] == ("-X", "POST", "repos/owner/repo/issues/7/labels")]
 
-    def test_passing_pull_request_is_merged_and_its_branch_deleted(self):
+    def test_pull_request_on_the_current_base_is_fast_forwarded_and_its_branch_deleted(self):
         head = self.open_pr({"src/app.py": "x = 2\n"})
         self.run_local()
-        self.assertIn(("-X", "PUT", "repos/owner/repo/pulls/7/merge", "-f", "merge_method=rebase", "-f", f"sha={head}"),
+        self.assertIn(("-X", "PATCH", "repos/owner/repo/git/refs/heads/main", "-f", f"sha={head}", "-F", "force=false"),
                       self.calls)
-        self.assertIn(("-X", "DELETE", "repos/owner/repo/git/refs/heads/feature"), self.calls)
+        self.assertNotIn("PUT", [call[1] for call in self.calls if len(call) > 1])
+        self.assertTrue(self.branch_deleted())
         self.assertEqual(self.labelled(), [])
+
+    def test_pull_request_behind_the_base_is_not_merged_and_says_to_rebase_and_push(self):
+        self.advance_main()
+        self.open_pr({"src/app.py": "x = 2\n"})
+        with self.assertRaises(SystemExit) as raised:
+            self.run_local()
+        self.assertIn("rebase", str(raised.exception.code))
+        self.assertIn("push", str(raised.exception.code))
+        self.assertFalse(self.merged())
+        self.assertEqual(self.labelled(), [])
+
+    def test_pull_request_rebased_on_the_moved_base_is_merged(self):
+        self.advance_main()
+        git(self.clone, "rebase", "-q", "origin/main")
+        self.open_pr({"src/app.py": "x = 2\n"})
+        self.run_local()
+        self.assertTrue(self.merged())
+
+    def test_base_moved_after_the_check_refuses_the_fast_forward_and_says_to_rebase(self):
+        self.open_pr({"src/app.py": "x = 2\n"})
+        self.refused = True
+        with self.assertRaises(SystemExit) as raised:
+            self.run_local()
+        self.assertIn("rebase", str(raised.exception.code))
+        self.assertFalse(self.branch_deleted())
+        self.assertEqual(self.labelled(), [])
+
+    def test_branch_is_kept_while_github_does_not_show_the_pull_request_merged(self):
+        self.open_pr({"src/app.py": "x = 2\n"})
+        self.shown_merged = False
+        with self.assertRaises(SystemExit) as raised:
+            self.run_local()
+        self.assertTrue(raised.exception.code)
+        self.assertFalse(self.branch_deleted())
 
     def test_pull_request_touching_github_is_labelled_to_review(self):
         self.open_pr({".github/workflows/x.yml": "on: push\n"})

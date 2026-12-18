@@ -22,7 +22,7 @@ A default branch without `.github/scripts/auto_merge.py` (no auto-merge) makes t
 On every non-draft pull request opened, reopened, updated, marked ready or edited, and whenever its `Verify` workflow completes, the script `.github/scripts/auto_merge.py` reads the diff and the description:
 
 - the description fails the PR description check (`docs/pr-description.md`) → neither label nor merge, and the job fails with the errors; editing the description runs the decision again;
-- the repository owner opened it from a branch of the repository itself and no changed file needs a review → rebase merge once `Verify` has passed on the head commit, then the branch is deleted;
+- the repository owner opened it from a branch of the repository itself and no changed file needs a review → once `Verify` has passed on the head commit, the base branch is fast-forwarded to the head, then the branch is deleted once GitHub shows the pull request merged;
 - otherwise → the label `to review` (created if missing), reasons listed in the job summary.
 
 When the repository has a `.github/workflows/verify.yml` (dev-kit's runs the pre-push checks on Linux), the merge waits for it:
@@ -46,7 +46,7 @@ A pull request that already carries `to review` is never merged by the workflow:
 | Any `AGENTS.md` or `CLAUDE.md` | `to review` |
 | Agent instructions or configuration: any `SKILL.md`, `hooks/hooks.json`, `.claude/settings*.json`, or file under a `.claude-plugin/` folder | `to review` |
 | Existing test file: an added line that switches a test off (`@unittest.skip`, `unittest.skip(`, `skipTest(`, `SkipTest`, `pytest.skip`, `pytest.mark.skip`, `[Ignore]`, `Skip =`, `@Disabled`, `@Ignore`, `#[ignore]`, `it.skip`/`test.skip`/`describe.skip`, `xit(`/`xdescribe(`, or a bare `return`, which the diff, without context, cannot tell from the first statement of a test) | `to review` |
-| Rebase merge refused (conflict, or the branch moved) | `to review` |
+| Head that does not contain the current base branch (checked in local mode), or fast-forward refused because the base branch moved | not merged, exits non-zero: rebase, push, run the merge step again |
 | Any other file added, changed or deleted, tests and Markdown included | passes |
 | Structural change in the diff (`docs/pr-description.md`) | passes when declared in `## Architecture changes`, reviewed in the next periodic review; not declared, the description fails |
 | Description sections `## Manual checks`, `## Values to validate`, `## Assumptions`, `## Known limitations`, a `[manual]` / `[manuel]` marker | pass; asked in the next manual validation session |
@@ -67,6 +67,7 @@ A pattern ending in `/` is a folder name anywhere in the path, a pattern with a 
 - **Local mode, no Actions.** On GitHub Free the Actions minutes are shared by every project and a red check blocks nothing; every check of a change already runs in the pre-push hook, and the description check runs in the merge step. The step is in the core plugin, outside the judged branch, and runs the default branch's scripts, as `pull_request_target` does.
 - **`pull_request_target`.** The workflow, script and configuration come from the default branch, so a pull request cannot loosen the check that judges it. The pull request's code is diffed, never checked out or run.
 - **Waiting through `workflow_run`, not polling.** The decision job ends as soon as it has nothing to do and runs again when `Verify` completes, so it uses no runner time while the `Verify` jobs queue. `workflow_run` also runs the default branch's workflow and script, so the second decision is as safe as the first. The decision reads the runs of `.github/workflows/verify.yml` (a workflow named `Verify`, as in the `project-init` template) for the pull request's head commit.
+- **Fast-forward, never a rebase by GitHub.** GitHub's rebase merge writes new commits, even for a head that already contains the base branch, and onto a base branch that moved it lands a tree no check ran on: two pull requests checked apart can break the default branch together. A fast-forward lands exactly the commits the pre-push hook (or `Verify`) checked; GitHub refuses it when the base branch moved, so of two merges at once the second rebases and pushes, and its checks run on the tree that will land.
 - **Owner's pull requests only.** On a public repository anyone can open a pull request, and the job holds a write token: a stranger's change to a script would otherwise be merged and then run on the user's machines (dev-kit's clone is fast-forwarded at each session start). The author (`user.login`) and head repository (`head.repo.full_name`) are in the pull request object of both triggers. A fork's `Verify` run lists no pull request, so a fork is judged only on `pull_request_target`.
 - **A merge made with `GITHUB_TOKEN` starts no workflow.** GitHub does not run workflows for events caused by that token, so `verify` on `push: main` does not run after an auto-merge: the `Verify` run of the pull request's head commit is the only check of what lands. A GitHub App or a personal token would trigger them; not used.
 

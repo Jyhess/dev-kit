@@ -12,9 +12,10 @@ after `gh pr create`. It reads the pull request's diff and description and:
   decision again settles it; a structural change (structure.py) without an "Architecture
   changes" section fails it;
 - when the pull request was opened by the repository owner from a branch of the
-  repository itself and every changed file passes, rebase-merges the pull request and
-  deletes its branch; the description's sections (manual checks, values, assumptions,
-  limitations, architecture changes) never hold it: the user reads them later;
+  repository itself and every changed file passes, fast-forwards the base branch to the
+  pull request's head and deletes its branch once GitHub shows the pull request merged;
+  the description's sections (manual checks, values, assumptions, limitations,
+  architecture changes) never hold it: the user reads them later;
 - otherwise adds "to review" and lists the reasons in the job summary. A pull request
   opened by anyone else, or from a fork, gets "to review" whatever its files: on a
   public repository anyone can open one, and the job holds a write token. The informational
@@ -36,6 +37,13 @@ A file passes unless, added, changed or deleted:
 
 A pull request that already carries "to review" is never merged: add it to hold one.
 
+The merge is a fast-forward, never a rebase by GitHub, which rewrites the commits: the base
+branch gets exactly the head commits the checks ran on. A head that does not contain the
+current base branch is not merged, and the script exits non-zero saying to rebase and push:
+the push's checks then run on the tree the base branch will get. GitHub refuses the
+fast-forward when the base branch moved after the check, so of two merges at once the
+second is refused the same way.
+
 Test files: a path under a `tests/` folder, or a file named `test_*`, `*_test.*`,
 `*Test.cs`, `*Tests.cs` or `*.spec.*`. More patterns go in .github/auto-merge.json:
 {"test_patterns": ["e2e/", "*.feature", "src/fixtures/*.json"]} — a pattern ending in
@@ -48,7 +56,7 @@ pull request's code is never run.
 
 The local mode reads the pull request with `gh api`, its diff and configuration at
 origin's copy of the base branch, and never waits for Verify (the pre-push hook is the
-check). It labels "to review" a pull request based on another branch than the default
+check); it checks that the head contains origin's base branch before the fast-forward. It labels "to review" a pull request based on another branch than the default
 one, whose scripts judged it. When the base branch has .github/workflows/auto-merge.yml,
 it only checks the description: the workflow labels or merges.
 """
@@ -60,6 +68,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -79,6 +88,9 @@ HOLD_LABELS = (TO_REVIEW,)
 VERIFY_WORKFLOW = ".github/workflows/verify.yml"
 AUTO_MERGE_WORKFLOW = ".github/workflows/auto-merge.yml"
 ALWAYS_REVIEW_FOLDERS = (".github/", ".githooks/")
+# GitHub marks a pull request merged shortly after its head lands on the base branch; its branch is deleted after.
+MERGED_POLLS = 10
+MERGED_POLL_SECONDS = 1.0
 ALWAYS_REVIEW_NAMES = {"AGENTS.md", "CLAUDE.md"}
 AGENT_CONFIG = ("SKILL.md", "*/SKILL.md", "hooks/hooks.json", "*/hooks/hooks.json",
                 ".claude/settings*.json", "*/.claude/settings*.json", ".claude-plugin/*", "*/.claude-plugin/*")
@@ -297,12 +309,40 @@ def local_main(number: int, cwd: Path | None = None) -> None:
     if base_ref != default:
         labels.setdefault(TO_REVIEW, []).append(
             f"based on {base_ref}, not on the default branch {default} whose scripts judged it")
-    settle(pr, repo, labels, wait_for_verify=False)
+    settle(pr, repo, labels, wait_for_verify=False, up_to_date=contains(head, base, cwd))
 
 
-def settle(pr: dict, repo: str, labels: dict[str, list[str]], wait_for_verify: bool) -> None:
-    """Add the labels, then rebase-merge the pull request and delete its branch unless a label holds it."""
-    number, head = pr["number"], pr["head"]["sha"]
+def contains(head: str, base: str, cwd: Path | None = None) -> bool:
+    """Whether head contains base: base is head or one of its ancestors."""
+    result = subprocess.run(["git", "merge-base", "--is-ancestor", base, head], cwd=cwd, capture_output=True,
+                            text=True, encoding="utf-8")
+    if result.returncode > 1:
+        sys.exit(f"git merge-base --is-ancestor {base} {head} failed: {result.stderr.strip()}")
+    return result.returncode == 0
+
+
+def rebase_and_push(base_ref: str) -> str:
+    return (f"not merged: the head does not contain the current {base_ref}: rebase the branch on origin/{base_ref}, "
+            "push it (its checks run on the tree that will land), then run the merge step again.")
+
+
+def shown_merged(repo: str, number: int) -> bool:
+    """Whether GitHub shows the pull request merged, waiting for it a few seconds."""
+    for attempt in range(MERGED_POLLS):
+        if attempt:
+            time.sleep(MERGED_POLL_SECONDS)
+        pr = gh_json(f"repos/{repo}/pulls/{number}")
+        if pr and pr.get("merged"):
+            return True
+    return False
+
+
+def settle(pr: dict, repo: str, labels: dict[str, list[str]], wait_for_verify: bool, up_to_date: bool = True) -> None:
+    """Add the labels, then fast-forward the base branch to the head and delete the branch unless a label holds it.
+
+    up_to_date is False when the head is known not to contain the base branch; GitHub refuses the fast-forward then
+    anyway, the check only gives the reason before trying."""
+    number, head, base_ref = pr["number"], pr["head"]["sha"], pr["base"]["ref"]
     add_labels(repo, number, labels)
     if any(name in labels for name in HOLD_LABELS):
         return
@@ -322,9 +362,13 @@ def settle(pr: dict, repo: str, labels: dict[str, list[str]], wait_for_verify: b
         if state == "failure":
             summary("## Not merged\n\nVerify failed on the head commit; a new push runs it again.")
             return
-    if not gh_api("-X", "PUT", f"repos/{repo}/pulls/{number}/merge", "-f", "merge_method=rebase", "-f", f"sha={head}"):
-        add_labels(repo, number, {TO_REVIEW: ["rebase merge refused (conflict, or the branch moved)"]})
-        return
+    if not up_to_date or not gh_api("-X", "PATCH", f"repos/{repo}/git/refs/heads/{base_ref}", "-f", f"sha={head}",
+                                    "-F", "force=false"):
+        summary(f"## Not merged\n\n{rebase_and_push(base_ref)}")
+        sys.exit(rebase_and_push(base_ref))
+    if not shown_merged(repo, number):
+        sys.exit(f"{base_ref} was fast-forwarded to the head, but GitHub does not show the pull request {number} "
+                 "merged: its branch is kept")
     summary("## Merged\n\nNo changed file needs a review.")
     branch = pr["head"]["ref"]
     if pr["head"]["repo"] and pr["head"]["repo"]["full_name"] == repo:
