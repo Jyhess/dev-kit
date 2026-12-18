@@ -2,13 +2,15 @@
 """Merge a pull request by itself, or label it "to review" when it changes how agents or checks work.
 
 Run by .github/workflows/auto-merge.yml on every non-draft pull request opened or
-updated, and again when the pull request's "Verify" workflow completes. It reads the
-pull request's diff and description and:
+updated, and again when the pull request's "Verify" workflow completes. Without GitHub
+Actions, `python3 auto_merge.py <pr number>` (local mode) judges one pull request from a
+clone: agents run the default branch's copy through dev-kit's plugins/core/scripts/merge_pr.py
+after `gh pr create`. It reads the pull request's diff and description and:
 
-- when the description fails the check of pr_description.py (same folder), does
-  nothing: the "PR description" check is red, and editing the description runs the
-  decision again; a structural change (structure.py) without an "Architecture changes"
-  section fails it;
+- when the description fails the check of pr_description.py (same folder), exits non-zero
+  with its errors, neither labelling nor merging; editing the description and running the
+  decision again settles it; a structural change (structure.py) without an "Architecture
+  changes" section fails it;
 - when the pull request was opened by the repository owner from a branch of the
   repository itself and every changed file passes, rebase-merges the pull request and
   deletes its branch; the description's sections (manual checks, values, assumptions,
@@ -43,6 +45,12 @@ whole path, any other against the file name.
 The workflow runs on pull_request_target: this script and its configuration come from
 the base branch, so a pull request cannot change the check that judges it, and the
 pull request's code is never run.
+
+The local mode reads the pull request with `gh api`, its diff and configuration at
+origin's copy of the base branch, and never waits for Verify (the pre-push hook is the
+check). It labels "to review" a pull request based on another branch than the default
+one, whose scripts judged it. When the base branch has .github/workflows/auto-merge.yml,
+it only checks the description: the workflow labels or merges.
 """
 
 from __future__ import annotations
@@ -69,6 +77,7 @@ LABELS = {
 }
 HOLD_LABELS = (TO_REVIEW,)
 VERIFY_WORKFLOW = ".github/workflows/verify.yml"
+AUTO_MERGE_WORKFLOW = ".github/workflows/auto-merge.yml"
 ALWAYS_REVIEW_FOLDERS = (".github/", ".githooks/")
 ALWAYS_REVIEW_NAMES = {"AGENTS.md", "CLAUDE.md"}
 AGENT_CONFIG = ("SKILL.md", "*/SKILL.md", "hooks/hooks.json", "*/hooks/hooks.json",
@@ -230,6 +239,17 @@ def add_labels(repo: str, number: int, labels: dict[str, list[str]]) -> None:
         sys.exit(f"could not add the labels {', '.join(labels)}")
 
 
+def check_description(pr: dict, base: str, head: str, config: dict,
+                      cwd: Path | None = None) -> pr_description.Description:
+    """The description's check; exits non-zero, listing its errors, when it fails."""
+    description = pr_description.check(pr.get("body") or "", structure.diff_signals(base, head, config, cwd))
+    if description.errors:
+        summary("## Not merged\n\nThe description fails the PR description check; editing it runs "
+                "the decision again.\n\n" + "".join(f"- {error}\n" for error in description.errors))
+        sys.exit("the pull request description fails its check")
+    return description
+
+
 def main() -> None:
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     repo = os.environ["GITHUB_REPOSITORY"]
@@ -240,17 +260,48 @@ def main() -> None:
     if pr.get("draft"):
         print("Draft pull request: nothing to do.")
         return
-    number = pr["number"]
     base, head = pr["base"]["sha"], pr["head"]["sha"]
-    git("fetch", "--no-tags", "--quiet", "origin", f"+refs/pull/{number}/head")
+    git("fetch", "--no-tags", "--quiet", "origin", f"+refs/pull/{pr['number']}/head")
     config = load_config(Path(CONFIG))
-    description = pr_description.check(pr.get("body") or "", structure.diff_signals(base, head, config))
-    if description.errors:
-        summary("## Not merged\n\nThe description fails the PR description check; editing it runs "
-                "the decision again.\n\n" + "".join(f"- {error}\n" for error in description.errors))
-        return
+    description = check_description(pr, base, head, config)
     labels = decide(pr, repo, changed_files(base, head), description, config)
     settle(pr, repo, labels, wait_for_verify=Path(VERIFY_WORKFLOW).is_file())
+
+
+def committed(ref: str, path: str, cwd: Path | None = None) -> bool:
+    return subprocess.run(["git", "cat-file", "-e", f"{ref}:{path}"], cwd=cwd, capture_output=True).returncode == 0
+
+
+def local_main(number: int, cwd: Path | None = None) -> None:
+    """Judge the pull request from a clone of the repository: the agent's merge step, without GitHub Actions.
+
+    Everything is read at origin's copy of the base branch, never in the working tree."""
+    pr = gh_json(f"repos/{{owner}}/{{repo}}/pulls/{number}")
+    if pr is None:
+        sys.exit(f"could not read the pull request {number}")
+    if pr["state"] != "open":
+        sys.exit(f"the pull request {number} is {pr['state']}")
+    if pr.get("draft"):
+        print("Draft pull request: nothing to do.")
+        return
+    repo, base_ref = pr["base"]["repo"]["full_name"], pr["base"]["ref"]
+    try:
+        git("fetch", "--no-tags", "--quiet", "origin", f"+refs/heads/{base_ref}:refs/remotes/origin/{base_ref}",
+            f"+refs/pull/{number}/head", cwd=cwd)
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"git fetch failed: {error.stderr.strip()}")
+    base, head = f"origin/{base_ref}", pr["head"]["sha"]
+    config = structure.config_at(base, cwd)
+    description = check_description(pr, base, head, config, cwd)
+    if committed(base, AUTO_MERGE_WORKFLOW, cwd):
+        print(f"The description passes; {AUTO_MERGE_WORKFLOW} labels or merges the pull request.")
+        return
+    labels = decide(pr, repo, changed_files(base, head, cwd), description, config)
+    default = pr["base"]["repo"]["default_branch"]
+    if base_ref != default:
+        labels.setdefault(TO_REVIEW, []).append(
+            f"based on {base_ref}, not on the default branch {default} whose scripts judged it")
+    settle(pr, repo, labels, wait_for_verify=False)
 
 
 def settle(pr: dict, repo: str, labels: dict[str, list[str]], wait_for_verify: bool) -> None:
@@ -279,9 +330,16 @@ def settle(pr: dict, repo: str, labels: dict[str, list[str]], wait_for_verify: b
         add_labels(repo, number, {TO_REVIEW: ["rebase merge refused (conflict, or the branch moved)"]})
         return
     summary("## Merged\n\nNo changed file needs a review.")
+    branch = pr["head"]["ref"]
     if pr["head"]["repo"] and pr["head"]["repo"]["full_name"] == repo:
-        gh_api("-X", "DELETE", f"repos/{repo}/git/refs/heads/{pr['head']['ref']}")
+        # GitHub may already have deleted it (delete_branch_on_merge): only a branch still there is a failure.
+        if not gh_api("-X", "DELETE", f"repos/{repo}/git/refs/heads/{branch}") \
+                and gh(f"repos/{repo}/branches/{branch}") is not None:
+            sys.exit(f"merged, but the branch {branch} could not be deleted")
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1:
+        local_main(int(sys.argv[1]))
+    else:
+        main()

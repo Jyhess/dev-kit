@@ -633,6 +633,24 @@ class InitProjectTest(unittest.TestCase):
         changes, _ = self.plan({**ANSWERS, "auto_merge": True})
         self.assertFalse(any("auto" in c.description for c in changes))
 
+    def test_local_auto_merge_copies_the_scripts_and_no_workflow(self):
+        self.apply({**ANSWERS, "auto_merge": "local"})
+        templates = ROOT / "plugins" / "core" / "templates"
+        for name in ("auto_merge.py", "pr_description.py", "structure.py"):
+            self.assertEqual(self.read(f".github/scripts/{name}"),
+                             (templates / "github-scripts" / name).read_text(encoding="utf-8"))
+        self.assertTrue((self.project / ".github" / "pull_request_template.md").is_file())
+        self.assertFalse((self.project / ".github" / "workflows").exists())
+        self.assertEqual(self.plan({**ANSWERS, "auto_merge": "local"})[0], [])
+
+    def test_local_auto_merge_removes_the_auto_merge_and_pr_description_workflows(self):
+        self.apply({**ANSWERS, "auto_merge": True})
+        changes, _ = self.apply({**ANSWERS, "auto_merge": "local"})
+        descriptions = [c.description for c in changes]
+        for name in ("auto-merge.yml", "pr-description.yml"):
+            self.assertIn(f"remove .github/workflows/{name} (local auto-merge)", descriptions)
+            self.assertFalse((self.project / ".github" / "workflows" / name).exists())
+
     def test_ci_copies_the_pr_template_and_its_check(self):
         self.apply()
         templates = ROOT / "plugins" / "core" / "templates"

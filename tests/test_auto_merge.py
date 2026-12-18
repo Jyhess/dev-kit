@@ -1,5 +1,6 @@
 """Tests of the auto-merge decision script (plugins/core/templates/github-scripts/auto_merge.py)."""
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -221,6 +222,122 @@ class GitDiffTest(unittest.TestCase):
         self.assertEqual(files["docs/é space.md"].added, ["More"])
         self.assertEqual(auto_merge.review_reasons(list(files.values()), {}), [])
         self.assertNotEqual(base, main)
+
+
+def git(folder, *args):
+    return subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+class LocalModeTest(unittest.TestCase):
+    """local_main on a clone of a bare origin, gh faked at the module's helper."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.origin, self.clone = Path(tmp.name) / "origin.git", Path(tmp.name) / "clone"
+        git(tmp.name, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        git(tmp.name, "clone", "-q", str(self.origin), str(self.clone))
+        for key, value in (("user.name", "Test"), ("user.email", "test@example.com"), ("core.autocrlf", "false")):
+            git(self.clone, "config", key, value)
+        self.commit({"src/app.py": "x = 1\n", "tests/test_app.py": "assert 1\n", ".github/CODEOWNERS": "* @o\n"})
+        git(self.clone, "push", "-q", "origin", "HEAD:main")
+        git(self.clone, "checkout", "-q", "-b", "feature")
+        self.calls, self.pr = [], None
+        original = auto_merge.gh
+        auto_merge.gh = self.fake_gh
+        self.addCleanup(setattr, auto_merge, "gh", original)
+
+    def commit(self, files):
+        for name, text in files.items():
+            path = self.clone / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode("utf-8"))
+        git(self.clone, "add", "-A")
+        git(self.clone, "commit", "-q", "-m", "change")
+        return git(self.clone, "rev-parse", "HEAD")
+
+    def open_pr(self, files, body=BODY, base="main"):
+        head = self.commit(files)
+        git(self.clone, "push", "-q", "origin", "HEAD:refs/pull/7/head")
+        self.pr = {"number": 7, "state": "open", "draft": False, "body": body, "labels": [],
+                   "user": {"login": "owner"},
+                   "head": {"sha": head, "ref": "feature", "repo": {"full_name": "owner/repo"}},
+                   "base": {"ref": base, "repo": {"full_name": "owner/repo", "default_branch": "main"}}}
+        return head
+
+    def fake_gh(self, *args):
+        self.calls.append(args)
+        if args == ("repos/{owner}/{repo}/pulls/7",):
+            return None if self.pr is None else json.dumps(self.pr)
+        return "{}"
+
+    def run_local(self):
+        auto_merge.local_main(7, self.clone)
+
+    def merged(self):
+        return any(call[:3] == ("-X", "PUT", "repos/owner/repo/pulls/7/merge") for call in self.calls)
+
+    def labelled(self):
+        return [call[-1] for call in self.calls if call[:3] == ("-X", "POST", "repos/owner/repo/issues/7/labels")]
+
+    def test_passing_pull_request_is_merged_and_its_branch_deleted(self):
+        head = self.open_pr({"src/app.py": "x = 2\n"})
+        self.run_local()
+        self.assertIn(("-X", "PUT", "repos/owner/repo/pulls/7/merge", "-f", "merge_method=rebase", "-f", f"sha={head}"),
+                      self.calls)
+        self.assertIn(("-X", "DELETE", "repos/owner/repo/git/refs/heads/feature"), self.calls)
+        self.assertEqual(self.labelled(), [])
+
+    def test_pull_request_touching_github_is_labelled_to_review(self):
+        self.open_pr({".github/workflows/x.yml": "on: push\n"})
+        self.run_local()
+        self.assertEqual(self.labelled(), ["labels[]=to review"])
+        self.assertFalse(self.merged())
+
+    def test_bad_description_fails_without_label_nor_merge(self):
+        self.open_pr({"src/app.py": "x = 2\n"}, body="A fix.\n")
+        with self.assertRaises(SystemExit) as raised:
+            self.run_local()
+        self.assertTrue(raised.exception.code)
+        self.assertEqual(self.labelled(), [])
+        self.assertFalse(self.merged())
+
+    def test_unreadable_pull_request_fails(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.run_local()
+        self.assertTrue(raised.exception.code)
+        self.assertFalse(self.merged())
+
+    def test_configuration_is_read_at_the_base_not_in_the_working_tree(self):
+        git(self.clone, "checkout", "-q", "main")
+        self.commit({".github/auto-merge.json": '{"test_patterns": ["e2e/"]}', "e2e/check.py": "assert 1\n"})
+        git(self.clone, "push", "-q", "origin", "HEAD:main")
+        git(self.clone, "checkout", "-q", "feature")
+        git(self.clone, "rebase", "-q", "main")
+        self.open_pr({"e2e/check.py": "assert 1\nreturn\n"})
+        (self.clone / ".github" / "auto-merge.json").unlink()
+        self.run_local()
+        self.assertEqual(self.labelled(), ["labels[]=to review"])
+
+    def test_pull_request_based_on_another_branch_goes_to_review(self):
+        self.open_pr({"src/app.py": "x = 2\n"}, base="main")
+        self.pr["base"]["repo"]["default_branch"] = "trunk"
+        self.run_local()
+        self.assertEqual(self.labelled(), ["labels[]=to review"])
+        self.assertFalse(self.merged())
+
+    def test_base_with_the_auto_merge_workflow_only_checks_the_description(self):
+        git(self.clone, "checkout", "-q", "main")
+        self.commit({auto_merge.AUTO_MERGE_WORKFLOW: "name: Auto-merge\n"})
+        git(self.clone, "push", "-q", "origin", "HEAD:main")
+        git(self.clone, "checkout", "-q", "feature")
+        self.open_pr({"src/app.py": "x = 2\n"})
+        self.run_local()
+        self.assertEqual(self.calls, [("repos/{owner}/{repo}/pulls/7",)])
+        self.pr["body"] = "A fix.\n"
+        with self.assertRaises(SystemExit):
+            self.run_local()
 
 
 def verify_run(created_at, status="completed", conclusion="success"):

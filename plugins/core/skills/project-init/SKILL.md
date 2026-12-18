@@ -27,7 +27,7 @@ Ask with the form of the core skill `ask` (its fallbacks without it), as few for
 | Languages | defaults (chat French, documentation and code English, wiki French) · exceptions; `AGENTS.md` and `CLAUDE.md` stay in English |
 | GitHub repository | create a private repository with `gh` · already exists · none |
 | Verification | pre-push hook · hook and GitHub Actions CI (with the PR template and its check, dev-kit's `docs/pr-description.md`) · none |
-| Auto-merge (GitHub repository only) | merge pull requests by themselves, except those changing CI, hooks or agent configuration or switching a test off, labelled `to review` (`auto_merge`, recommended with a GitHub repository) · no |
+| Auto-merge (GitHub repository only) | merge pull requests by themselves, except those changing CI, hooks or agent configuration or switching a test off, labelled `to review`: by the agent's merge step after `gh pr create`, no GitHub Actions (`"auto_merge": "local"`, recommended with a GitHub repository; removes the `auto-merge.yml` and `pr-description.yml` workflows) · by a workflow (`"auto_merge": true`) · no |
 | Architecture (recommended) | the checked architecture of the stack found (a `*.csproj`, a Cargo workspace, a Gradle build, a `pyproject.toml`, a `package.json` or JS/TS sources), with its fields proposed from the code (`architecture`; the fields of each stack are in the docstring of its class in `scripts/init_architecture.py`) · none |
 | Design principles | the Design section of `AGENTS.md` and the `docs/design/` pages, for a repository with code · none, for a repository without code such as a wiki (`"design": false`) |
 | Tools kept (default: all denied) | the tools of `DENIED_TOOLS` in the script the project uses (`keep_tools`): the built-in browser `mcp__Claude_Browser` for a web app, others on demand; the connectors of `~/.dev-kit/config.json` go to `settings.local.json`, `linear` kept with Linear tracking |
@@ -73,7 +73,7 @@ Tell the user, in a few lines:
 - the `note:` lines: plugins not available yet, a project not registered in the work journal (journal not cloned, folder outside the dev folder), a glossary not created (wiki not cloned), a glossary page to add to the wiki's index, a ready label or the automatic deletion of merged branches not set up yet, rebase merging to allow or check for auto-merge, shared instructions in an existing `CLAUDE.md` that may be consolidated into `AGENTS.md`;
 - for a glossary outside the repository (wiki), that the wiki needs its own commit;
 - that the project's Claude Code plugins load at the next session, or after `/reload-plugins`;
-- with auto-merge, what it merges by itself and what goes to review (dev-kit's `docs/auto-merge.md`), and that it acts from the first pull request opened after the workflow reaches the default branch;
+- with auto-merge, what it merges by itself and what goes to review (dev-kit's `docs/auto-merge.md`), and that it acts from the first pull request opened after its scripts reach the default branch;
 - with `architecture`, the components of the architecture file, and that a new component or dependency now fails until it is declared (an architecture change they approve);
 - the sections of `AGENTS.md` still to complete (marked "to be completed").
 - with `architecture`, `docs/architecture.md` to complete (components, rules) and its empty `## Review questions` section, which the `architecture-reviewer` agent answers with its generic questions until filled; decisions to review go in each PR's `## Decisions to review` section, not in the repository.

@@ -1,6 +1,6 @@
 # PR description check
 
-Every pull request, opened by Claude, Codex or by hand, follows `.github/pull_request_template.md`. The workflow `.github/workflows/pr-description.yml` (`PR description`) checks it, with the structural changes of the diff, on every non-draft pull request opened, edited or updated, and turns red when it fails; the auto-merge workflow (`docs/auto-merge.md`) runs the same check and never merges a pull request whose description fails. The check reads the form, not whether the content is true.
+Every pull request, opened by Claude, Codex or by hand, follows `.github/pull_request_template.md`. The workflow `.github/workflows/pr-description.yml` (`PR description`) checks it, with the structural changes of the diff, on every non-draft pull request opened, edited or updated, and turns red when it fails; auto-merge (`docs/auto-merge.md`) runs the same check and never merges a pull request whose description fails. Without GitHub Actions (local auto-merge), the agent's merge step after `gh pr create` runs it, from the default branch, and fails with the errors. The check reads the form, not whether the content is true.
 
 ## Rules
 
@@ -51,4 +51,4 @@ python3 .github/scripts/pr_description.py body.md --base origin/main
 
 ## Installation
 
-`core:project-init` copies the template, the workflow and the scripts `pr_description.py` and `structure.py` with the answer `ci`; the answer `auto_merge` also copies both scripts, which `auto_merge.py` imports. The templates are `plugins/core/templates/pull_request_template.md`, `github-workflows/pr-description.yml`, `github-scripts/pr_description.py` and `github-scripts/structure.py`; dev-kit's own copies must stay identical (checked by `tests/test_auto_merge.py`).
+`core:project-init` copies the template, the workflow and the scripts `pr_description.py` and `structure.py` with the answer `ci` (no workflow with `"auto_merge": "local"`); the answer `auto_merge` also copies both scripts, which `auto_merge.py` imports. The templates are `plugins/core/templates/pull_request_template.md`, `github-workflows/pr-description.yml`, `github-scripts/pr_description.py` and `github-scripts/structure.py`; dev-kit's own copies must stay identical (checked by `tests/test_auto_merge.py`).
