@@ -250,6 +250,12 @@ def main() -> None:
                 "the decision again.\n\n" + "".join(f"- {error}\n" for error in description.errors))
         return
     labels = decide(pr, repo, changed_files(base, head), description, config)
+    settle(pr, repo, labels, wait_for_verify=Path(VERIFY_WORKFLOW).is_file())
+
+
+def settle(pr: dict, repo: str, labels: dict[str, list[str]], wait_for_verify: bool) -> None:
+    """Add the labels, then rebase-merge the pull request and delete its branch unless a label holds it."""
+    number, head = pr["number"], pr["head"]["sha"]
     add_labels(repo, number, labels)
     if any(name in labels for name in HOLD_LABELS):
         return
@@ -257,7 +263,7 @@ def main() -> None:
     if held:
         summary(f"## Not merged\n\nThe pull request carries the label {held[0]}.")
         return
-    if Path(VERIFY_WORKFLOW).is_file():
+    if wait_for_verify:
         runs = gh_json(f"repos/{repo}/actions/workflows/verify.yml/runs?head_sha={head}&event=pull_request")
         if runs is None:
             sys.exit("could not read the Verify runs")
