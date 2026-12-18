@@ -643,11 +643,11 @@ class InitProjectTest(unittest.TestCase):
         self.assertFalse((self.project / ".github" / "workflows").exists())
         self.assertEqual(self.plan({**ANSWERS, "auto_merge": "local"})[0], [])
 
-    def test_local_auto_merge_removes_the_auto_merge_and_pr_description_workflows(self):
+    def test_local_auto_merge_removes_every_workflow(self):
         self.apply({**ANSWERS, "auto_merge": True})
         changes, _ = self.apply({**ANSWERS, "auto_merge": "local"})
         descriptions = [c.description for c in changes]
-        for name in ("auto-merge.yml", "pr-description.yml"):
+        for name in ("auto-merge.yml", "pr-description.yml", "verify.yml"):
             self.assertIn(f"remove .github/workflows/{name} (local auto-merge)", descriptions)
             self.assertFalse((self.project / ".github" / "workflows" / name).exists())
 

@@ -76,8 +76,6 @@ python3 -m unittest discover -s tests
 
 `python3 scripts/check_projects.py [project dir …]` checks that no project keeps a local copy of a shared skill (by default, the repositories watched by the work journal).
 
-`python3 plugins/core/scripts/merge_pr.py <pr number>`, run from a project after `gh pr create`, merges the pull request or labels it `to review` with the default branch's `.github/scripts/auto_merge.py` ([docs/auto-merge.md](docs/auto-merge.md)).
-
 `python3 scripts/dependencies.py` checks the script folders' imports against `docs/architecture.json`.
 
 `python3 scripts/token_usage.py [--since YYYY-MM-DD] [--save]` sums the token usage of the local Claude Code transcripts per session, project, model and kind of session, and shows what each session loads at start; `--save` keeps the report in the git-ignored `history/token-usage/<date>.md` of the main clone. Findings and leads: [docs/token-usage.md](docs/token-usage.md). Per merged ticket: [docs/ticket-measures.md](docs/ticket-measures.md).

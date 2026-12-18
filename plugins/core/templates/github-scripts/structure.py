@@ -89,9 +89,13 @@ def load_config(path: Path) -> dict:
 
 def config_at(ref: str, cwd: Path | None = None) -> dict:
     """The configuration as committed at ref; {} when ref has none."""
-    if subprocess.run(["git", "cat-file", "-e", f"{ref}:{CONFIG}"], cwd=cwd, capture_output=True).returncode != 0:
-        return {}
-    return json.loads(show(ref, CONFIG, cwd))
+    return json.loads(show(ref, CONFIG, cwd)) if exists_at(ref, CONFIG, cwd) else {}
+
+
+def exists_at(ref: str, path: str, cwd: Path | None = None) -> bool:
+    """Whether ref has the file; raises when ref itself cannot be read."""
+    git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=cwd)
+    return subprocess.run(["git", "cat-file", "-e", f"{ref}:{path}"], cwd=cwd, capture_output=True).returncode == 0
 
 
 def matches(path: str, pattern: str) -> bool:
