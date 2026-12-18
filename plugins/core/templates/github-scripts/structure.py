@@ -87,6 +87,13 @@ def load_config(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def config_at(ref: str, cwd: Path | None = None) -> dict:
+    """The configuration as committed at ref; {} when ref has none."""
+    if subprocess.run(["git", "cat-file", "-e", f"{ref}:{CONFIG}"], cwd=cwd, capture_output=True).returncode != 0:
+        return {}
+    return json.loads(show(ref, CONFIG, cwd))
+
+
 def matches(path: str, pattern: str) -> bool:
     """A pattern ending in `/` is a folder name anywhere in the path, a pattern with a `/`
     is matched against the whole path, any other against the file name."""

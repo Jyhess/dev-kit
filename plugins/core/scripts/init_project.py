@@ -29,9 +29,11 @@ languages ({"chat", "docs", "code", "wiki"}: "fr" or "en", defaults fr/en/en/fr;
 AGENTS.md and CLAUDE.md are in English whatever they say);
 commands ({label: command}; a label "Launch (gui)", "Launch (terminal)" or "Launch (web <port>)" for each
 program to start, also added to the Commands section of an existing AGENTS.md); verify (command run before each push and in CI, or null);
-ci (bool, needs verify: the Verify workflow, the PR template and its check);
-auto_merge (bool: copy the workflow that merges low-risk pull requests by itself,
-see dev-kit's docs/auto-merge.md); glossary (path relative to the project, default docs/glossary.md, or ../<name>-wiki/Glossaire.md for a wiki, Glossary.md when the
+ci (bool, needs verify: the Verify workflow, the PR template and its check; with a local auto_merge,
+the PR template and the check's scripts only);
+auto_merge (true: copy the workflow that merges low-risk pull requests by itself,
+see dev-kit's docs/auto-merge.md; "local": copy only its scripts, which the agent's merge step runs, write no
+workflow, and remove auto-merge.yml and pr-description.yml); glossary (path relative to the project, default docs/glossary.md, or ../<name>-wiki/Glossaire.md for a wiki, Glossary.md when the
 wiki is in English; null for a project without domain vocabulary: no glossary and no Vocabulary section); glossary_entries (list of {fr, en, ui_fr, ui_en, definition,
 synonyms}, written only when the glossary is created); design (bool, default true; false for a
 repository without code, such as a wiki: no Design section and no docs/design/ pages); keep_tools (DENIED_TOOLS
@@ -575,7 +577,7 @@ def verification_copies(answers: dict) -> dict[str, TemplateCopy]:
         return {}
     copies = {PRE_PUSH: TemplateCopy("pre-push", {"verify": verify_command(answers)}, True),
               PRE_COMMIT: TemplateCopy("pre-commit", {}, True)}
-    if answers.get("ci"):
+    if answers.get("ci") and not local_auto_merge(answers):
         copies[VERIFY_WORKFLOW] = TemplateCopy("github-workflows/verify.yml", {
             "verify": verify_command(answers), "install": ci_install(answers)}, False)
     return copies
@@ -620,10 +622,30 @@ AUTO_MERGE_FILES = {".github/workflows/auto-merge.yml": "github-workflows/auto-m
                     ".github/scripts/auto_merge.py": "github-scripts/auto_merge.py", **PR_SCRIPTS}
 
 
+# The workflows a project with the local auto-merge has no more: the merge step checks the description itself.
+LOCAL_AUTO_MERGE_REMOVED = (".github/workflows/auto-merge.yml", ".github/workflows/pr-description.yml")
+
+
+def local_auto_merge(answers: dict) -> bool:
+    """True for `"auto_merge": "local"`: the agent's merge step judges pull requests, and no workflow runs."""
+    return answers.get("auto_merge") == "local"
+
+
 def github_files(answers: dict) -> dict[str, str]:
     """The PR check (with ci, which needs verify) and auto-merge files; the scripts they share are copied once."""
     files = dict(PR_CHECK_FILES) if answers.get("ci") and answers.get("verify") else {}
-    return {**files, **AUTO_MERGE_FILES} if answers.get("auto_merge") else files
+    files = {**files, **AUTO_MERGE_FILES} if answers.get("auto_merge") else files
+    if local_auto_merge(answers):
+        return {path: template for path, template in files.items() if path not in LOCAL_AUTO_MERGE_REMOVED}
+    return files
+
+
+def plan_removed_workflows(target: Path, answers: dict) -> list[Change]:
+    """Remove the workflows the local auto-merge replaces."""
+    if not local_auto_merge(answers):
+        return []
+    return [Change(f"remove {relative} (local auto-merge)", (target / relative).unlink)
+            for relative in LOCAL_AUTO_MERGE_REMOVED if (target / relative).is_file()]
 
 
 def plan_auto_merge(answers: dict, github_repo: dict | None) -> list[str]:
@@ -767,7 +789,7 @@ def plan(target: Path, answers: dict, journal: Path | None = None,
                + plan_lines(target, ".gitattributes", "gitattributes")
                + plan_lines(target, ".gitignore", "gitignore", stack_gitignore(answers)
                             + (PYTHON_GITIGNORE if is_python(target, answers) else ""))
-               + verification_changes + github_changes
+               + verification_changes + github_changes + plan_removed_workflows(target, answers)
                + architecture_changes + branch_changes
                + label_changes + journal_changes)
     claude_file = target / "CLAUDE.md"
