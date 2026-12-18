@@ -31,9 +31,11 @@ def main() -> None:
     project = Path.cwd()
     try:
         repository.run(project, "fetch", "--quiet", "origin", check=True)
+        # origin/HEAD is set at clone time only: follow a default branch renamed on GitHub since.
+        repository.run(project, "remote", "set-head", "origin", "--auto", check=True)
         default = repository.default_branch(project)
         if default is None:
-            sys.exit("origin's default branch is unknown: run `git remote set-head origin --auto`")
+            sys.exit("origin's default branch is unknown")
         listing = repository.run(project, "ls-tree", "-z", "--name-only", f"{default}:{SCRIPTS}").stdout
         names = [name for name in listing.split("\0") if name.endswith(".py")]
         if "auto_merge.py" not in names:
@@ -46,7 +48,7 @@ def main() -> None:
             code = subprocess.run([sys.executable, str(Path(folder) / "auto_merge.py"), str(args.number)],
                                   cwd=project).returncode
     except subprocess.CalledProcessError as error:
-        sys.exit(f"git {' '.join(error.cmd[5:])} failed: {error.stderr.strip()}")
+        sys.exit(f"{' '.join(error.cmd)} failed: {error.stderr.strip()}")
     sys.exit(code)
 
 

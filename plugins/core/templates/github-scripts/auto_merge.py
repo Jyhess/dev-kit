@@ -268,10 +268,6 @@ def main() -> None:
     settle(pr, repo, labels, wait_for_verify=Path(VERIFY_WORKFLOW).is_file())
 
 
-def committed(ref: str, path: str, cwd: Path | None = None) -> bool:
-    return subprocess.run(["git", "cat-file", "-e", f"{ref}:{path}"], cwd=cwd, capture_output=True).returncode == 0
-
-
 def local_main(number: int, cwd: Path | None = None) -> None:
     """Judge the pull request from a clone of the repository: the agent's merge step, without GitHub Actions.
 
@@ -293,7 +289,7 @@ def local_main(number: int, cwd: Path | None = None) -> None:
     base, head = f"origin/{base_ref}", pr["head"]["sha"]
     config = structure.config_at(base, cwd)
     description = check_description(pr, base, head, config, cwd)
-    if committed(base, AUTO_MERGE_WORKFLOW, cwd):
+    if structure.exists_at(base, AUTO_MERGE_WORKFLOW, cwd):
         print(f"The description passes; {AUTO_MERGE_WORKFLOW} labels or merges the pull request.")
         return
     labels = decide(pr, repo, changed_files(base, head, cwd), description, config)
@@ -333,9 +329,19 @@ def settle(pr: dict, repo: str, labels: dict[str, list[str]], wait_for_verify: b
     branch = pr["head"]["ref"]
     if pr["head"]["repo"] and pr["head"]["repo"]["full_name"] == repo:
         # GitHub may already have deleted it (delete_branch_on_merge): only a branch still there is a failure.
-        if not gh_api("-X", "DELETE", f"repos/{repo}/git/refs/heads/{branch}") \
-                and gh(f"repos/{repo}/branches/{branch}") is not None:
+        if not gh_api("-X", "DELETE", f"repos/{repo}/git/refs/heads/{branch}") and branch_exists(repo, branch):
             sys.exit(f"merged, but the branch {branch} could not be deleted")
+
+
+def branch_exists(repo: str, branch: str) -> bool:
+    """Whether the branch is on GitHub; exits when GitHub cannot tell (network, authentication)."""
+    result = subprocess.run(["gh", "api", f"repos/{repo}/branches/{branch}"], capture_output=True, text=True,
+                            encoding="utf-8")
+    if result.returncode == 0:
+        return True
+    if "HTTP 404" in result.stderr:
+        return False
+    sys.exit(f"could not read the branch {branch}: {result.stderr.strip()}")
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ ci (bool, needs verify: the Verify workflow, the PR template and its check; with
 the PR template and the check's scripts only);
 auto_merge (true: copy the workflow that merges low-risk pull requests by itself,
 see dev-kit's docs/auto-merge.md; "local": copy only its scripts, which the agent's merge step runs, write no
-workflow, and remove auto-merge.yml and pr-description.yml); glossary (path relative to the project, default docs/glossary.md, or ../<name>-wiki/Glossaire.md for a wiki, Glossary.md when the
+workflow, and remove auto-merge.yml, pr-description.yml and verify.yml); glossary (path relative to the project, default docs/glossary.md, or ../<name>-wiki/Glossaire.md for a wiki, Glossary.md when the
 wiki is in English; null for a project without domain vocabulary: no glossary and no Vocabulary section); glossary_entries (list of {fr, en, ui_fr, ui_en, definition,
 synonyms}, written only when the glossary is created); design (bool, default true; false for a
 repository without code, such as a wiki: no Design section and no docs/design/ pages); keep_tools (DENIED_TOOLS
@@ -622,8 +622,10 @@ AUTO_MERGE_FILES = {".github/workflows/auto-merge.yml": "github-workflows/auto-m
                     ".github/scripts/auto_merge.py": "github-scripts/auto_merge.py", **PR_SCRIPTS}
 
 
-# The workflows a project with the local auto-merge has no more: the merge step checks the description itself.
-LOCAL_AUTO_MERGE_REMOVED = (".github/workflows/auto-merge.yml", ".github/workflows/pr-description.yml")
+# The workflows a project with the local auto-merge has no more: it runs no GitHub Actions, the pre-push hook
+# verifies and the merge step checks the description.
+LOCAL_AUTO_MERGE_REMOVED = (".github/workflows/auto-merge.yml", ".github/workflows/pr-description.yml",
+                            ".github/workflows/verify.yml")
 
 
 def local_auto_merge(answers: dict) -> bool:
