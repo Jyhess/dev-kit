@@ -1,6 +1,6 @@
 # Shared rules
 
-Rules shared by every project that opts in with a `## Shared rules` section in its `AGENTS.md`; a section of the project's `AGENTS.md` that contradicts them wins.
+Shared by every project with a `## Shared rules` section in its `AGENTS.md`; a section of that file that contradicts them wins.
 
 ## Communication
 
@@ -10,7 +10,7 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 - A warning or notice of a skill: a quote block whose first line is the emoji and a bold title (`> ⚠️ **Warning: budget exceeded**`), then the detail.
 - An error or warning from a tool (command, hook, test, script): a heading `### 🛑 FAILURE: <tool>` or `### ⚠️ WARNING: <tool>` (non-blocking), then its raw output in a fenced code block.
 - No GitHub alert blocks (`> [!WARNING]`): the desktop app shows them raw.
-- Every ticket, issue, pull request, card, email or calendar event mentioned to the user is a Markdown link to its URL, everywhere (answers, question forms, reports, sub-sessions): `[KAT-290 title](url)`, `[#<n> title](url)`, `[card title](url)`. The URL comes from the item's tool (`url`, Trello `shortUrl`, calendar `htmlLink`, Gmail `https://mail.google.com/mail/u/0/#all/<threadId>`); unknown, read it with that tool before mentioning the item. The Writing rule below still keeps ticket references out of files.
+- Every ticket, issue, pull request, card, email or calendar event mentioned to the user is a Markdown link to its URL, everywhere (answers, question forms, reports, sub-sessions): `[KAT-290 title](url)`, `[#<n> title](url)`. The URL comes from the item's tool (`url`, Trello `shortUrl`, calendar `htmlLink`, Gmail `https://mail.google.com/mail/u/0/#all/<threadId>`); unknown, read it with that tool first.
 
 ## Writing
 
@@ -49,7 +49,7 @@ Rules shared by every project that opts in with a `## Shared rules` section in i
 - The programs of a project are its `## Commands` lines labelled `Launch (gui)`, `Launch (terminal)` or `Launch (web <port>)`.
 - When a task with `[manual]` / `[manuel]` criteria or a `## Manual checks` section ends, offer in the Claude desktop app's next-step box a "Lancer" button for the program the checks need (two at most), the one the task changed; give a launch command as a one-line bash block only for a `terminal` or `web` program, or outside the desktop app: a `gui` program's button is enough.
 - On a click, run it from the task's worktree: `gui` as a background command, whose output you read on failure; `terminal` in a new tab of the Terminal panel; `web` as `terminal`, then open `http://localhost:<port>` in the built-in browser.
-- No launch line: no button; offer to add one.
+- No launch line: offer to add one.
 - Checks not run at once wait in the merged PR for a manual validation session.
 
 ## Ticket work
@@ -71,7 +71,8 @@ No measure is a target: the AI never spends effort on a measure within its usual
 
 ## Git
 
-- One commit per feature, fix or change, a ticket's prepare and clean-up commits apart; commit messages in the language the project's "Communication and languages" section gives for code.
+- One commit per feature, fix or change, a ticket's prepare and clean-up commits apart; commit messages in the project's language for code.
 - Pull requests: once the verification passes, push the branch and open the PR ready (`gh pr create`, no `--draft`) without asking, then core's `scripts/merge_pr.py <pr>` merges it unless it gets `to review`. Only a regression the task found and could not fix (a check still failing, a measure still outside its spread) opens it as a draft, telling the user what breaks and what was tried. In the Claude desktop app, turn on the PR's auto-fix (conflicts, review comments), elsewhere say it is off. Any other push only when asked.
-- A task's branch starts from the default branch and stays current with it: `git fetch`, then `git rebase --autostash origin/<default branch>`, when starting or resuming the task and before each push or PR (on the default branch: `git pull --rebase --autostash`). Never branch from another task's branch: work that depends on an unmerged branch or PR starts at once from the default branch, without that code and without asking, and is rebased once it is merged.
+- A task's branch starts from the default branch and stays current with it: `git fetch`, then `git rebase --autostash origin/<default branch>`, when starting or resuming the task and before each push or PR (on the default branch: `git pull --rebase --autostash`). Never branch from another task's branch: work that depends on an unmerged branch or PR starts at once from the default branch, without asking, and is rebased once it is merged.
+- A worktree you create yourself goes in `.claude/worktrees/` of its repository's main clone, even for another project; `git worktree remove` it (no `--force`) once its PR is merged or its check done.
 - Resolve and show mechanical conflicts (imports, lists, neighbouring lines); on a conflict of substance, `git rebase --abort` and describe it; a pilot's sub-session resolves it too, reruns the verification and pushes, with no label (the verification is the check). A pushed branch goes back with `git push --force-with-lease`.
